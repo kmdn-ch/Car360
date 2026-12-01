@@ -1,14 +1,5 @@
 import React, { useRef, useState } from 'react';
-import {
-  AlertTriangle,
-  Car,
-  Download,
-  Lock,
-  Plus,
-  ShieldCheck,
-  Trash2,
-  Upload,
-} from 'lucide-react';
+import { Download, Lock, Plus, Trash2, Upload } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useGarage } from '../../app/GarageProvider';
 import { COUNTRY_PROFILES } from '../../domain/presets/countries';
@@ -21,10 +12,10 @@ import {
 } from '../../storage';
 import {
   Field,
-  cardClass,
   inputClass,
   primaryBtnClass,
   secondaryBtnClass,
+  sectionTitleClass,
   selectClass,
 } from '../../shared/components/FormPrimitives';
 import { Modal } from '../../shared/components/Modal';
@@ -50,7 +41,6 @@ export const SettingsView: React.FC = () => {
   const [backupError, setBackupError] = useState<string | null>(null);
   const [purgeConfirmOpen, setPurgeConfirmOpen] = useState(false);
 
-  // Add vehicle modal
   const [addVehOpen, setAddVehOpen] = useState(false);
   const [vMake, setVMake] = useState('');
   const [vModel, setVModel] = useState('');
@@ -176,127 +166,85 @@ export const SettingsView: React.FC = () => {
     }
   };
 
-  const handleExportJson = () => {
-    const json = createPlaintextPortabilityExport(state);
-    downloadTextFile(
-      json,
-      `car360-portability-${todayIsoDate()}.json`,
-      'application/json;charset=utf-8'
-    );
-  };
-
   return (
     <div className="space-y-6">
-      <header className="space-y-1">
-        <h1 className="text-lg font-semibold tracking-tight">
-          {t('settings.title')}
-        </h1>
-        <p className="text-xs text-slate-400">{t('settings.subtitle')}</p>
-      </header>
-
       {/* Multi-Vehicle Garage */}
-      <section className={`${cardClass} space-y-4`}>
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Car className="h-4 w-4 text-[#60A5FA]" />
-            <h2 className="text-sm font-semibold">{t('settings.garageTitle')}</h2>
-          </div>
+      <section className="space-y-2.5">
+        <div className="flex items-center justify-between">
+          <h2 className={sectionTitleClass}>{t('settings.garageTitle')}</h2>
           <button
             type="button"
             onClick={() => setAddVehOpen(true)}
-            className={`${secondaryBtnClass} px-3 py-1.5 text-xs`}
+            className="inline-flex items-center gap-1 text-xs font-medium text-[#60A5FA] cursor-pointer"
           >
             <Plus className="h-3.5 w-3.5" />
             {t('app.addVehicle')}
           </button>
         </div>
 
-        <div className="divide-y divide-white/10">
+        <div className="divide-y divide-white/[0.08] border-y border-white/[0.08]">
           {state.vehicles.map((v) => {
             const isActive = activeVehicle?.id === v.id;
             return (
               <div
                 key={v.id}
-                className="flex items-center justify-between gap-3 py-3 text-xs"
+                className="flex items-center justify-between gap-2 py-3 text-xs"
               >
-                <div>
-                  <div className="font-semibold text-slate-100">
+                <div className="min-w-0">
+                  <div className="font-medium truncate">
                     {v.nickname || `${v.make} ${v.model}`}
                   </div>
-                  <div className="text-slate-400">
+                  <div className="text-[11px] text-slate-500">
                     {v.make} {v.model}
                     {v.plateNumber ? ` · ${v.plateNumber}` : ''}
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  {isActive ? (
-                    <span className="rounded-lg bg-emerald-500/15 px-2.5 py-1 text-[11px] font-medium text-emerald-300">
-                      {t('settings.activeBadge')}
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        updateState((prev) => ({
-                          ...prev,
-                          settings: {
-                            ...prev.settings,
-                            activeVehicleId: v.id,
-                          },
-                        }))
-                      }
-                      className={`${secondaryBtnClass} px-3 py-1 text-xs`}
-                    >
-                      {t('settings.switchBtn')}
-                    </button>
-                  )}
-                </div>
+                {isActive ? (
+                  <span className="text-[11px] font-medium text-emerald-400">
+                    {t('settings.activeBadge')}
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateState((prev) => ({
+                        ...prev,
+                        settings: { ...prev.settings, activeVehicleId: v.id },
+                      }))
+                    }
+                    className="rounded-[4px] border border-white/[0.12] px-2.5 py-1 text-[11px] text-slate-200 cursor-pointer"
+                  >
+                    {t('settings.switchBtn')}
+                  </button>
+                )}
               </div>
             );
           })}
         </div>
       </section>
 
-      {/* Preferences */}
-      <section className={`${cardClass} space-y-4`}>
-        <h2 className="text-sm font-semibold">
-          {t('settings.preferencesTitle')}
-        </h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <Field label={t('settings.countryLabel')}>
-            <select
-              value={state.settings.countryCode}
-              onChange={(e) =>
-                handleCountryChange(e.target.value as CountryCode)
-              }
-              className={selectClass}
-            >
-              {Object.keys(COUNTRY_PROFILES).map((code) => (
-                <option key={code} value={code}>
-                  {t(`country.names.${code}`)} (
-                  {COUNTRY_PROFILES[code as CountryCode].defaultCurrency})
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label={t('settings.currencyLabel')}>
-            <input
-              type="text"
-              readOnly
-              value={state.settings.currency}
-              className={`${inputClass} opacity-75`}
-            />
-          </Field>
-        </div>
+      {/* Country */}
+      <section className="space-y-2.5">
+        <h2 className={sectionTitleClass}>{t('settings.preferencesTitle')}</h2>
+        <Field label={t('settings.countryLabel')}>
+          <select
+            value={state.settings.countryCode}
+            onChange={(e) => handleCountryChange(e.target.value as CountryCode)}
+            className={selectClass}
+          >
+            {Object.keys(COUNTRY_PROFILES).map((code) => (
+              <option key={code} value={code}>
+                {t(`country.names.${code}`)} (
+                {COUNTRY_PROFILES[code as CountryCode].defaultCurrency})
+              </option>
+            ))}
+          </select>
+        </Field>
       </section>
 
-      {/* Encrypted Backup & Portability */}
-      <section className={`${cardClass} space-y-4`}>
-        <div className="flex items-center gap-2">
-          <ShieldCheck className="h-4 w-4 text-emerald-400" />
-          <h2 className="text-sm font-semibold">{t('settings.backupTitle')}</h2>
-        </div>
-        <p className="text-xs text-slate-400">{t('settings.backupSubtitle')}</p>
+      {/* Encrypted Backup */}
+      <section className="space-y-3 pt-4 border-t border-white/[0.08]">
+        <h2 className={sectionTitleClass}>{t('settings.backupTitle')}</h2>
 
         <Field label={t('settings.passwordLabel')}>
           <input
@@ -307,74 +255,78 @@ export const SettingsView: React.FC = () => {
           />
         </Field>
 
-        {backupError && (
-          <p className="text-xs text-rose-300">{backupError}</p>
-        )}
+        {backupError && <p className="text-xs text-rose-400">{backupError}</p>}
 
-        <div className="flex flex-wrap gap-2">
+        <div className="space-y-2">
           <button
             type="button"
             disabled={backupBusy}
             onClick={handleExportEncrypted}
-            className={primaryBtnClass}
+            className={`${primaryBtnClass} w-full text-xs`}
           >
-            <Lock className="h-4 w-4" />
+            <Lock className="h-3.5 w-3.5" />
             {t('settings.exportEncryptedBtn')}
           </button>
 
-          <input
-            ref={restoreInputRef}
-            type="file"
-            accept=".car360backup,.json"
-            onChange={handleRestoreEncrypted}
-            className="hidden"
-          />
-          <button
-            type="button"
-            disabled={backupBusy}
-            onClick={() => restoreInputRef.current?.click()}
-            className={secondaryBtnClass}
-          >
-            <Upload className="h-4 w-4" />
-            {t('settings.importEncryptedBtn')}
-          </button>
+          <div className="grid grid-cols-2 gap-2">
+            <input
+              ref={restoreInputRef}
+              type="file"
+              accept=".car360backup,.json"
+              onChange={handleRestoreEncrypted}
+              className="hidden"
+            />
+            <button
+              type="button"
+              disabled={backupBusy}
+              onClick={() => restoreInputRef.current?.click()}
+              className={`${secondaryBtnClass} text-xs`}
+            >
+              <Upload className="h-3.5 w-3.5" />
+              {t('settings.importEncryptedBtn')}
+            </button>
 
-          <button
-            type="button"
-            onClick={handleExportJson}
-            className={secondaryBtnClass}
-          >
-            <Download className="h-4 w-4" />
-            {t('settings.exportJsonBtn')}
-          </button>
+            <button
+              type="button"
+              onClick={() =>
+                downloadTextFile(
+                  createPlaintextPortabilityExport(state),
+                  `car360-portability-${todayIsoDate()}.json`,
+                  'application/json;charset=utf-8'
+                )
+              }
+              className={`${secondaryBtnClass} text-xs`}
+            >
+              <Download className="h-3.5 w-3.5" />
+              JSON
+            </button>
+          </div>
         </div>
       </section>
 
-      {/* Irreversible Secure Purge (GDPR Art. 17 / nLPD Art. 32) */}
-      <section className="rounded-2xl border border-rose-500/30 bg-rose-500/5 p-5 space-y-3">
-        <div className="flex items-center gap-2 text-rose-300">
-          <AlertTriangle className="h-4 w-4" />
-          <h2 className="text-sm font-semibold">{t('settings.purgeTitle')}</h2>
-        </div>
-        <p className="text-xs text-slate-300">{t('settings.purgeSubtitle')}</p>
+      {/* Secure Purge */}
+      <section className="space-y-3 pt-4 border-t border-white/[0.08]">
+        <h2 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-rose-400">
+          {t('settings.purgeTitle')}
+        </h2>
         <button
           type="button"
           onClick={() => setPurgeConfirmOpen(true)}
-          className="inline-flex items-center gap-2 rounded-xl bg-rose-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-rose-700 cursor-pointer"
+          className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-[6px] border border-rose-500/40 bg-rose-500/10 px-4 text-xs font-semibold text-rose-300 active:bg-rose-500/20 cursor-pointer"
         >
           <Trash2 className="h-4 w-4" />
           {t('settings.purgeBtn')}
         </button>
       </section>
 
-      {/* Add Vehicle Modal */}
+      {/* Modals */}
       <Modal
         open={addVehOpen}
         title={t('app.addVehicle')}
         onClose={() => setAddVehOpen(false)}
       >
-        <form onSubmit={handleAddVehicle} className="space-y-3.5">
-          <div className="grid grid-cols-2 gap-3">
+        <form onSubmit={handleAddVehicle} className="space-y-3">
+          <div className="grid grid-cols-2 gap-2.5">
             <Field label={`${t('onboarding.makeLabel')} *`}>
               <input
                 type="text"
@@ -394,7 +346,7 @@ export const SettingsView: React.FC = () => {
               />
             </Field>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-2.5">
             <Field label={t('onboarding.fuelLabel')}>
               <select
                 value={vFuel}
@@ -428,7 +380,7 @@ export const SettingsView: React.FC = () => {
               className={inputClass}
             />
           </Field>
-          <div className="flex justify-end gap-2">
+          <div className="grid grid-cols-2 gap-2.5 pt-2">
             <button
               type="button"
               onClick={() => setAddVehOpen(false)}
@@ -443,17 +395,16 @@ export const SettingsView: React.FC = () => {
         </form>
       </Modal>
 
-      {/* Purge Confirmation Modal */}
       <Modal
         open={purgeConfirmOpen}
         title={t('settings.purgeTitle')}
         onClose={() => setPurgeConfirmOpen(false)}
       >
         <div className="space-y-4">
-          <p className="text-sm text-slate-300">
+          <p className="text-xs text-slate-300 leading-relaxed">
             {t('settings.purgeConfirmText')}
           </p>
-          <div className="flex justify-end gap-2">
+          <div className="grid grid-cols-2 gap-2.5">
             <button
               type="button"
               onClick={() => setPurgeConfirmOpen(false)}
@@ -467,9 +418,8 @@ export const SettingsView: React.FC = () => {
                 setPurgeConfirmOpen(false);
                 await purgeAll();
               }}
-              className="inline-flex items-center gap-2 rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-rose-700 cursor-pointer"
+              className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-[6px] bg-rose-600 px-4 text-xs font-semibold text-white cursor-pointer"
             >
-              <Trash2 className="h-4 w-4" />
               {t('common.confirmDelete')}
             </button>
           </div>

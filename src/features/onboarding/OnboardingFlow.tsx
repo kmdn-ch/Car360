@@ -2,16 +2,17 @@ import React, { useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
-  Car,
-  CheckCircle2,
+  Check,
+  ChevronDown,
   FileUp,
   Lock,
-  ShieldCheck,
-  Sparkles,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useGarage } from '../../app/GarageProvider';
-import { COUNTRY_PROFILES, getCountryProfile } from '../../domain/presets/countries';
+import {
+  COUNTRY_PROFILES,
+  getCountryProfile,
+} from '../../domain/presets/countries';
 import type {
   CountryCode,
   FuelType,
@@ -21,7 +22,6 @@ import type {
 import { applyValidatedExtractionToGarage } from '../../intelligence';
 import {
   Field,
-  cardClass,
   inputClass,
   primaryBtnClass,
   secondaryBtnClass,
@@ -63,6 +63,7 @@ export const OnboardingFlow: React.FC = () => {
   const [vin, setVin] = useState('');
   const [mileage, setMileage] = useState('0');
   const [firstRegDate, setFirstRegDate] = useState('');
+  const [showOptional, setShowOptional] = useState(false);
   const [scanMessage, setScanMessage] = useState<string | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
 
@@ -208,215 +209,236 @@ export const OnboardingFlow: React.FC = () => {
   };
 
   return (
-    <main className="min-h-screen bg-[#0B0F17] text-[#F5F7FA] flex items-center justify-center p-4 sm:p-6">
-      <div className="w-full max-w-xl space-y-5">
-        <header className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#2563EB]/20 text-[#60A5FA]">
-              <Car className="h-5 w-5" />
-            </div>
-            <div>
-              <div className="text-base font-semibold tracking-tight">
-                {t('app.name')}
-              </div>
-              <div className="text-[11px] text-slate-400">
-                {t('app.offlineBadge')}
-              </div>
-            </div>
+    <div className="min-h-dvh w-full bg-[#05070B] flex justify-center">
+      <div className="flex min-h-dvh w-full max-w-[430px] flex-col bg-[#080B12] text-[#F3F5F8] sm:border-x sm:border-white/[0.08]">
+        {/* Top slim progress hairline */}
+        <div className="safe-top">
+          <div className="h-[2px] w-full bg-white/[0.08]">
+            <div
+              className="h-full bg-[#2F6BFF] transition-all duration-300"
+              style={{ width: `${(step / 4) * 100}%` }}
+            />
           </div>
-          <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-xs text-slate-300">
-            {t('onboarding.stepLabel', { current: step, total: 4 })}
-          </span>
-        </header>
-
-        <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
-          <div
-            className="h-full rounded-full bg-[#2563EB] transition-all duration-300"
-            style={{ width: `${(step / 4) * 100}%` }}
-          />
+          <header className="flex h-12 items-center justify-between px-4 border-b border-white/[0.07]">
+            <div className="flex items-center gap-2">
+              {step > 1 && (
+                <button
+                  type="button"
+                  onClick={() => setStep((s) => (s > 1 ? ((s - 1) as 1 | 2 | 3 | 4) : 1))}
+                  aria-label={t('common.back')}
+                  className="-ml-1.5 rounded-[4px] p-1.5 text-slate-400 hover:text-white cursor-pointer"
+                >
+                  <ArrowLeft className="h-4 w-4" />
+                </button>
+              )}
+              <span className="font-display text-sm font-semibold tracking-tight">
+                {t('app.name')}
+              </span>
+            </div>
+            <span className="font-mono text-[11px] text-slate-500">
+              {step}/4
+            </span>
+          </header>
         </div>
 
+        {/* Step 1: Country & Privacy */}
         {step === 1 && (
-          <section className={`${cardClass} space-y-5`}>
-            <div className="space-y-1.5">
-              <h1 className="text-xl font-semibold tracking-tight">
-                {t('onboarding.welcomeTitle')}
-              </h1>
-              <p className="text-sm text-slate-400 leading-relaxed">
-                {t('onboarding.welcomeSubtitle')}
-              </p>
-            </div>
+          <div className="flex flex-1 flex-col justify-between p-5 safe-bottom">
+            <div className="space-y-7 pt-4">
+              <div className="space-y-2">
+                <h1 className="font-display text-2xl font-semibold tracking-tight">
+                  {t('onboarding.welcomeTitle')}
+                </h1>
+                <p className="text-sm text-slate-400 leading-relaxed">
+                  {t('onboarding.welcomeSubtitle')}
+                </p>
+              </div>
 
-            <Field
-              label={t('onboarding.countryTitle')}
-              hint={t('onboarding.countryHelp', {
-                police: country.policePhone,
-                currency: country.defaultCurrency,
-              })}
-            >
-              <select
-                value={countryCode}
-                onChange={(e) => setCountryCode(e.target.value as CountryCode)}
-                className={selectClass}
+              <Field
+                label={t('onboarding.countryTitle')}
+                hint={t('onboarding.countryHelp', {
+                  police: country.policePhone,
+                  currency: country.defaultCurrency,
+                })}
               >
-                {Object.keys(COUNTRY_PROFILES).map((code) => (
-                  <option key={code} value={code}>
-                    {t(`country.names.${code}`)} (
-                    {COUNTRY_PROFILES[code as CountryCode].defaultCurrency})
-                  </option>
-                ))}
-              </select>
-            </Field>
-
-            <div className="flex items-start gap-2.5 rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3.5 text-xs text-slate-300">
-              <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-400 mt-0.5" />
-              <span>{t('privacy.localOnlyNotice')}</span>
+                <select
+                  value={countryCode}
+                  onChange={(e) =>
+                    setCountryCode(e.target.value as CountryCode)
+                  }
+                  className={selectClass}
+                >
+                  {Object.keys(COUNTRY_PROFILES).map((code) => (
+                    <option key={code} value={code}>
+                      {t(`country.names.${code}`)} (
+                      {COUNTRY_PROFILES[code as CountryCode].defaultCurrency})
+                    </option>
+                  ))}
+                </select>
+              </Field>
             </div>
 
-            <div className="flex justify-end">
+            <div className="space-y-4 pt-6">
+              <div className="flex items-start gap-2 border-l-2 border-emerald-500/70 pl-3 text-[11px] text-slate-400 leading-relaxed">
+                <Lock className="h-3.5 w-3.5 shrink-0 text-emerald-400 mt-0.5" />
+                <span>{t('privacy.localOnlyNotice')}</span>
+              </div>
+
               <button
                 type="button"
                 onClick={() => setStep(2)}
-                className={primaryBtnClass}
+                className={`${primaryBtnClass} w-full`}
               >
                 {t('common.next')}
                 <ArrowRight className="h-4 w-4" />
               </button>
             </div>
-          </section>
+          </div>
         )}
 
+        {/* Step 2: Register Vehicle */}
         {step === 2 && (
           <form
             onSubmit={handleSaveVehicleAndContinue}
-            className={`${cardClass} space-y-4`}
+            className="flex flex-1 flex-col justify-between p-5 safe-bottom"
           >
-            <div className="space-y-1">
-              <h1 className="text-lg font-semibold">
+            <div className="space-y-5 pt-2">
+              <h1 className="font-display text-xl font-semibold tracking-tight">
                 {t('onboarding.vehicleTitle')}
               </h1>
-              <p className="text-xs text-slate-400">
-                {t('onboarding.vehicleSubtitle', {
-                  docTerm: t(country.registrationDocTermKey),
-                })}
-              </p>
-            </div>
 
-            <div>
-              <input
-                ref={regInputRef}
-                type="file"
-                accept=".pdf,.txt,image/*"
-                onChange={handleRegistrationFile}
-                className="hidden"
-              />
-              <button
-                type="button"
-                disabled={analyzing}
-                onClick={() => regInputRef.current?.click()}
-                className={`${secondaryBtnClass} w-full`}
-              >
-                <FileUp className="h-4 w-4 text-[#60A5FA]" />
-                {analyzing
-                  ? t('vault.analyzing')
-                  : t('onboarding.scanRegistrationBtn', {
-                      docTerm: t(country.registrationDocTermKey),
-                    })}
-              </button>
-              {scanMessage && (
-                <p className="mt-2 text-xs text-emerald-300">{scanMessage}</p>
-              )}
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <Field label={`${t('onboarding.makeLabel')} *`}>
+              <div>
                 <input
-                  type="text"
-                  required
-                  placeholder="ex. Audi, Volvo, Toyota..."
-                  value={make}
-                  onChange={(e) => setMake(e.target.value)}
-                  className={inputClass}
+                  ref={regInputRef}
+                  type="file"
+                  accept=".pdf,.txt,image/*"
+                  onChange={handleRegistrationFile}
+                  className="hidden"
                 />
-              </Field>
-              <Field label={`${t('onboarding.modelLabel')} *`}>
-                <input
-                  type="text"
-                  required
-                  placeholder="ex. Q4 e-tron, XC60..."
-                  value={model}
-                  onChange={(e) => setModel(e.target.value)}
-                  className={inputClass}
-                />
-              </Field>
-              <Field label={t('onboarding.fuelLabel')}>
-                <select
-                  value={fuelType}
-                  onChange={(e) => setFuelType(e.target.value as FuelType)}
-                  className={selectClass}
+                <button
+                  type="button"
+                  disabled={analyzing}
+                  onClick={() => regInputRef.current?.click()}
+                  className={`${secondaryBtnClass} w-full justify-between`}
                 >
-                  {FUEL_TYPES.map((ft) => (
-                    <option key={ft} value={ft}>
-                      {t(`fuel.${ft}`)}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <Field label={t('onboarding.mileageLabel')}>
-                <input
-                  type="number"
-                  min={0}
-                  value={mileage}
-                  onChange={(e) => setMileage(e.target.value)}
-                  className={inputClass}
-                />
-              </Field>
-              <Field label={t('onboarding.plateLabel')}>
-                <input
-                  type="text"
-                  placeholder="ex. VD 123456"
-                  value={plateNumber}
-                  onChange={(e) => setPlateNumber(e.target.value)}
-                  className={inputClass}
-                />
-              </Field>
-              <Field label={t('onboarding.firstRegLabel')}>
-                <input
-                  type="date"
-                  value={firstRegDate}
-                  onChange={(e) => setFirstRegDate(e.target.value)}
-                  className={inputClass}
-                />
-              </Field>
-              <Field label={t('onboarding.vinLabel')}>
-                <input
-                  type="text"
-                  maxLength={17}
-                  value={vin}
-                  onChange={(e) => setVin(e.target.value.toUpperCase())}
-                  className={`${inputClass} font-mono`}
-                />
-              </Field>
-              <Field label={t('onboarding.nicknameLabel')}>
-                <input
-                  type="text"
-                  value={nickname}
-                  onChange={(e) => setNickname(e.target.value)}
-                  className={inputClass}
-                />
-              </Field>
+                  <span className="truncate">
+                    {analyzing
+                      ? t('vault.analyzing')
+                      : t('onboarding.scanRegistrationBtn', {
+                          docTerm: t(country.registrationDocTermKey),
+                        })}
+                  </span>
+                  <FileUp className="h-4 w-4 shrink-0 text-[#2F6BFF]" />
+                </button>
+                {scanMessage && (
+                  <p className="mt-2 text-xs text-emerald-400">{scanMessage}</p>
+                )}
+              </div>
+
+              <div className="space-y-3">
+                <div className="grid grid-cols-2 gap-2.5">
+                  <Field label={`${t('onboarding.makeLabel')} *`}>
+                    <input
+                      type="text"
+                      required
+                      value={make}
+                      onChange={(e) => setMake(e.target.value)}
+                      className={inputClass}
+                    />
+                  </Field>
+                  <Field label={`${t('onboarding.modelLabel')} *`}>
+                    <input
+                      type="text"
+                      required
+                      value={model}
+                      onChange={(e) => setModel(e.target.value)}
+                      className={inputClass}
+                    />
+                  </Field>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <Field label={t('onboarding.plateLabel')}>
+                    <input
+                      type="text"
+                      value={plateNumber}
+                      onChange={(e) => setPlateNumber(e.target.value)}
+                      className={inputClass}
+                    />
+                  </Field>
+                  <Field label={t('onboarding.mileageLabel')}>
+                    <input
+                      type="number"
+                      min={0}
+                      value={mileage}
+                      onChange={(e) => setMileage(e.target.value)}
+                      className={inputClass}
+                    />
+                  </Field>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setShowOptional((v) => !v)}
+                  className="flex items-center gap-1.5 pt-1 text-xs text-slate-400 hover:text-slate-200 cursor-pointer"
+                >
+                  <ChevronDown
+                    className={`h-3.5 w-3.5 transition-transform ${
+                      showOptional ? 'rotate-180' : ''
+                    }`}
+                  />
+                  {t('common.moreOptions')}
+                </button>
+
+                {showOptional && (
+                  <div className="grid grid-cols-2 gap-2.5 pt-1 border-t border-white/[0.07]">
+                    <Field label={t('onboarding.fuelLabel')}>
+                      <select
+                        value={fuelType}
+                        onChange={(e) =>
+                          setFuelType(e.target.value as FuelType)
+                        }
+                        className={selectClass}
+                      >
+                        {FUEL_TYPES.map((ft) => (
+                          <option key={ft} value={ft}>
+                            {t(`fuel.${ft}`)}
+                          </option>
+                        ))}
+                      </select>
+                    </Field>
+                    <Field label={t('onboarding.firstRegLabel')}>
+                      <input
+                        type="date"
+                        value={firstRegDate}
+                        onChange={(e) => setFirstRegDate(e.target.value)}
+                        className={inputClass}
+                      />
+                    </Field>
+                    <Field label={t('onboarding.vinLabel')}>
+                      <input
+                        type="text"
+                        maxLength={17}
+                        value={vin}
+                        onChange={(e) => setVin(e.target.value.toUpperCase())}
+                        className={`${inputClass} font-mono`}
+                      />
+                    </Field>
+                    <Field label={t('onboarding.nicknameLabel')}>
+                      <input
+                        type="text"
+                        value={nickname}
+                        onChange={(e) => setNickname(e.target.value)}
+                        className={inputClass}
+                      />
+                    </Field>
+                  </div>
+                )}
+              </div>
             </div>
 
-            <div className="flex items-center justify-between pt-2">
-              <button
-                type="button"
-                onClick={() => setStep(1)}
-                className={secondaryBtnClass}
-              >
-                <ArrowLeft className="h-4 w-4" />
-                {t('common.back')}
-              </button>
-              <button type="submit" className={primaryBtnClass}>
+            <div className="pt-6">
+              <button type="submit" className={`${primaryBtnClass} w-full`}>
                 {t('common.next')}
                 <ArrowRight className="h-4 w-4" />
               </button>
@@ -424,117 +446,100 @@ export const OnboardingFlow: React.FC = () => {
           </form>
         )}
 
+        {/* Step 3: Initial Contract Import */}
         {step === 3 && (
-          <section className={`${cardClass} space-y-5`}>
-            <div className="space-y-1">
-              <h1 className="text-lg font-semibold">
-                {t('onboarding.docsTitle')}
-              </h1>
-              <p className="text-xs text-slate-400 leading-relaxed">
-                {t('onboarding.docsSubtitle')}
-              </p>
-            </div>
-
-            <input
-              ref={contractInputRef}
-              type="file"
-              accept=".pdf,.txt,image/*"
-              onChange={handleContractUpload}
-              className="hidden"
-            />
-            <button
-              type="button"
-              disabled={analyzing}
-              onClick={() => contractInputRef.current?.click()}
-              className="flex w-full flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-white/20 bg-white/[0.02] px-6 py-8 text-center hover:border-[#3B82F6] hover:bg-white/[0.04] transition-colors cursor-pointer"
-            >
-              <FileUp className="h-7 w-7 text-[#60A5FA]" />
-              <span className="text-sm font-medium">
-                {analyzing ? t('vault.analyzing') : t('vault.uploadCta')}
-              </span>
-              <span className="text-xs text-slate-400 max-w-sm">
-                {t('vault.uploadHint')}
-              </span>
-            </button>
-
-            {importedDocsCount > 0 && (
-              <div className="flex items-center gap-2 rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-emerald-300">
-                <CheckCircle2 className="h-4 w-4 shrink-0" />
-                <span>
-                  {t('onboarding.docsImportedCount', {
-                    count: importedDocsCount,
-                  })}
-                </span>
+          <div className="flex flex-1 flex-col justify-between p-5 safe-bottom">
+            <div className="space-y-5 pt-2">
+              <div className="space-y-1.5">
+                <h1 className="font-display text-xl font-semibold tracking-tight">
+                  {t('onboarding.docsTitle')}
+                </h1>
+                <p className="text-xs text-slate-400 leading-relaxed">
+                  {t('onboarding.docsSubtitle')}
+                </p>
               </div>
-            )}
 
-            <div className="flex items-center justify-between pt-2">
+              <input
+                ref={contractInputRef}
+                type="file"
+                accept=".pdf,.txt,image/*"
+                onChange={handleContractUpload}
+                className="hidden"
+              />
               <button
                 type="button"
-                onClick={() => setStep(2)}
-                className={secondaryBtnClass}
+                disabled={analyzing}
+                onClick={() => contractInputRef.current?.click()}
+                className="flex w-full flex-col items-center justify-center gap-2 rounded-[6px] border border-dashed border-white/[0.18] bg-[#0C1018] px-4 py-10 text-center active:bg-white/[0.04] transition-colors cursor-pointer"
               >
-                <ArrowLeft className="h-4 w-4" />
-                {t('common.back')}
+                <FileUp className="h-6 w-6 text-[#2F6BFF]" />
+                <span className="text-sm font-medium">
+                  {analyzing ? t('vault.analyzing') : t('vault.uploadCta')}
+                </span>
               </button>
+
+              {importedDocsCount > 0 && (
+                <div className="flex items-center gap-2 border-l-2 border-emerald-500 pl-3 text-xs text-emerald-300">
+                  <Check className="h-4 w-4 shrink-0" />
+                  <span>
+                    {t('onboarding.docsImportedCount', {
+                      count: importedDocsCount,
+                    })}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            <div className="pt-6">
               <button
                 type="button"
                 onClick={() => setStep(4)}
-                className={primaryBtnClass}
+                className={`${primaryBtnClass} w-full`}
               >
                 {importedDocsCount > 0 ? t('common.next') : t('common.skip')}
                 <ArrowRight className="h-4 w-4" />
               </button>
             </div>
-          </section>
+          </div>
         )}
 
+        {/* Step 4: Ready */}
         {step === 4 && (
-          <section className={`${cardClass} space-y-5`}>
-            <div className="flex items-center gap-3">
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
-                <Lock className="h-5 w-5" />
-              </div>
-              <div>
-                <h1 className="text-lg font-semibold">
+          <div className="flex flex-1 flex-col justify-between p-5 safe-bottom">
+            <div className="space-y-6 pt-6">
+              <div className="space-y-2">
+                <h1 className="font-display text-2xl font-semibold tracking-tight">
                   {t('onboarding.readyTitle')}
                 </h1>
-                <p className="text-xs text-slate-400">
+                <p className="text-sm text-slate-400 leading-relaxed">
                   {t('onboarding.readySubtitle')}
                 </p>
               </div>
-            </div>
 
-            <div className="rounded-xl border border-white/10 bg-black/20 p-4 space-y-2 text-xs">
-              <div className="flex items-center gap-1.5 font-medium text-slate-200">
-                <Sparkles className="h-3.5 w-3.5 text-[#60A5FA]" />
-                {t('onboarding.aiModeTitle')}
+              <div className="divide-y divide-white/[0.08] border-y border-white/[0.08] text-xs">
+                <div className="py-3 flex items-center justify-between">
+                  <span className="text-slate-400">
+                    {t('onboarding.aiModeTitle')}
+                  </span>
+                  <span className="font-medium text-emerald-400">Local</span>
+                </div>
+                <div className="py-3 text-slate-400 leading-relaxed">
+                  {t('onboarding.aiModeRules')}
+                </div>
               </div>
-              <p className="text-emerald-300 font-medium">
-                {t('onboarding.aiModeRules')}
-              </p>
-              <p className="text-slate-400">{t('onboarding.aiModeSlmNote')}</p>
             </div>
 
-            <div className="flex items-center justify-between pt-2">
-              <button
-                type="button"
-                onClick={() => setStep(3)}
-                className={secondaryBtnClass}
-              >
-                <ArrowLeft className="h-4 w-4" />
-                {t('common.back')}
-              </button>
+            <div className="pt-6">
               <button
                 type="button"
                 onClick={handleCompleteOnboarding}
-                className={primaryBtnClass}
+                className={`${primaryBtnClass} w-full`}
               >
                 {t('onboarding.openGarage')}
                 <ArrowRight className="h-4 w-4" />
               </button>
             </div>
-          </section>
+          </div>
         )}
       </div>
 
@@ -557,6 +562,6 @@ export const OnboardingFlow: React.FC = () => {
           setReviewItem(null);
         }}
       />
-    </main>
+    </div>
   );
 };

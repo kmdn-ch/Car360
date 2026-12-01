@@ -5,11 +5,11 @@ const config: CapacitorConfig = {
   appName: 'Car360',
   webDir: 'dist',
   android: {
-    backgroundColor: '#0B0F17',
+    backgroundColor: '#05070B',
     allowMixedContent: false,
   },
   ios: {
-    backgroundColor: '#0B0F17',
+    backgroundColor: '#05070B',
     contentInset: 'automatic',
   },
 };

@@ -34,12 +34,14 @@
     "perMonth": "/ mois",
     "perYear": "/ an",
     "optional": "Optionnel",
+    "moreOptions": "Champs optionnels",
     "required": "Requis",
     "confirmDelete": "Confirmer la suppression"
   },
   "nav": {
     "dashboard": "Aperçu",
     "incident": "Sinistre",
+    "contracts": "Contrats",
     "insurance": "Assurances",
     "financing": "Financement",
     "maintenance": "Entretien",

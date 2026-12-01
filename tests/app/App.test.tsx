@@ -4,7 +4,7 @@ import '../../src/i18n';
 import { App } from '../../src/app/App';
 import { EncryptedIndexedDbStorage } from '../../src/storage';
 
-describe('Car360 Phase 2 UI flows (Onboarding -> Garage -> Incident -> Maintenance -> Purge)', () => {
+describe('Car360 Mobile-Native UI flows (Onboarding -> Garage -> Contracts -> Incident -> Maintenance -> Purge)', () => {
   beforeEach(async () => {
     const storage = new EncryptedIndexedDbStorage();
     await storage.purgeAllData();
@@ -13,13 +13,13 @@ describe('Car360 Phase 2 UI flows (Onboarding -> Garage -> Incident -> Maintenan
   it('completes onboarding, registers vehicle, adds insurance, evaluates windshield-in-parking incident, logs oil expense, and purges cleanly', async () => {
     render(<App />);
 
-    // 1. Starts in Onboarding Step 1 (Country & Privacy)
+    // 1. Onboarding Step 1
     await waitFor(() => {
       expect(screen.getByText('Bienvenue dans Car360')).toBeInTheDocument();
     });
     fireEvent.click(screen.getByRole('button', { name: /Continuer/i }));
 
-    // 2. Onboarding Step 2: Register first vehicle
+    // 2. Onboarding Step 2: Register vehicle
     await waitFor(() => {
       expect(screen.getByText('Enregistrez votre véhicule')).toBeInTheDocument();
     });
@@ -37,7 +37,7 @@ describe('Car360 Phase 2 UI flows (Onboarding -> Garage -> Incident -> Maintenan
     });
     fireEvent.click(screen.getByRole('button', { name: /Continuer/i }));
 
-    // 3. Onboarding Step 3 -> Skip initial PDF upload -> Step 4 -> Open Garage
+    // 3. Onboarding Step 3 -> Skip -> Step 4 -> Open Garage
     await waitFor(() => {
       expect(
         screen.getByText('Importez vos premiers contrats')
@@ -54,19 +54,18 @@ describe('Car360 Phase 2 UI flows (Onboarding -> Garage -> Incident -> Maintenan
       screen.getByRole('button', { name: /Accéder à mon garage/i })
     );
 
-    // 4. Lands in Dashboard with active vehicle & plate
+    // 4. Dashboard header displays plate
     await waitFor(() => {
       expect(screen.getByText('VD 900123')).toBeInTheDocument();
     });
 
-    // 5. Go to Assurances & add a primary auto policy with Bris de glace (CHF 200)
-    const insuranceButtons = screen.getAllByRole('button', {
-      name: /Assurances/i,
-    });
-    fireEvent.click(insuranceButtons[0]!);
+    // 5. Go to Contrats (default sub-tab = Assurances) & add policy
+    fireEvent.click(screen.getByRole('button', { name: /Contrats/i }));
 
     await waitFor(() => {
-      expect(screen.getByText('Assurances & Garanties')).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: /Ajouter une police/i })
+      ).toBeInTheDocument();
     });
     fireEvent.click(screen.getByRole('button', { name: /Ajouter une police/i }));
 
@@ -87,11 +86,8 @@ describe('Car360 Phase 2 UI flows (Onboarding -> Garage -> Incident -> Maintenan
       ).toBeInTheDocument();
     });
 
-    // 6. Go to Marche à suivre (Sinistre) -> default is Pare-brise + Garé + Tiers inconnu
-    const incidentButtons = screen.getAllByRole('button', {
-      name: /Sinistre/i,
-    });
-    fireEvent.click(incidentButtons[0]!);
+    // 6. Go to Sinistre (Marche à suivre) -> Pare-brise + Garé + Tiers inconnu
+    fireEvent.click(screen.getByRole('button', { name: /Sinistre/i }));
 
     await waitFor(() => {
       expect(
@@ -104,13 +100,12 @@ describe('Car360 Phase 2 UI flows (Onboarding -> Garage -> Incident -> Maintenan
     expect(screen.getByText('Bris de glace')).toBeInTheDocument();
     expect(screen.getByText(/Appeler la police \(117\)/i)).toBeInTheDocument();
 
-    // 7. Go to Entretien and log a manual oil top-up expense
-    const maintButtons = screen.getAllByRole('button', { name: /Entretien/i });
-    fireEvent.click(maintButtons[0]!);
+    // 7. Go to Entretien and log manual oil expense
+    fireEvent.click(screen.getByRole('button', { name: /Entretien/i }));
 
     await waitFor(() => {
       expect(
-        screen.getByText('Entretien, Pneus & Accessoires')
+        screen.getByRole('button', { name: /Ajouter une dépense/i })
       ).toBeInTheDocument();
     });
     fireEvent.click(
@@ -128,15 +123,12 @@ describe('Car360 Phase 2 UI flows (Onboarding -> Garage -> Incident -> Maintenan
       expect(screen.getAllByText('Appoint huile 1L').length).toBeGreaterThan(0);
     });
 
-    // 8. Go to Paramètres and run GDPR/nLPD Secure Purge -> returns to Onboarding
-    const settingsButtons = screen.getAllByRole('button', {
-      name: /Paramètres/i,
-    });
-    fireEvent.click(settingsButtons[0]!);
+    // 8. Open Paramètres and run GDPR/nLPD secure purge -> returns to Onboarding
+    fireEvent.click(screen.getByRole('button', { name: /Paramètres/i }));
 
     await waitFor(() => {
       expect(
-        screen.getByText(/Purger toutes les données locales/i)
+        screen.getByRole('button', { name: /Purger toutes les données locales/i })
       ).toBeInTheDocument();
     });
     fireEvent.click(

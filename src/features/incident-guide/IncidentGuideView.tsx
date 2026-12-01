@@ -1,14 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
-  Building2,
   Check,
-  CheckCircle2,
   Copy,
-  Info,
   Phone,
-  ShieldAlert,
-  ShieldCheck,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useGarage } from '../../app/GarageProvider';
@@ -19,7 +14,9 @@ import {
 import {
   cardClass,
   inputClass,
+  primaryBtnClass,
   secondaryBtnClass,
+  sectionTitleClass,
 } from '../../shared/components/FormPrimitives';
 import { formatMoney, telHref, todayIsoDate } from '../../shared/utils/format';
 
@@ -40,7 +37,13 @@ const SCENARIOS: IncidentScenario[] = [
 
 export const IncidentGuideView: React.FC = () => {
   const { t } = useTranslation();
-  const { state, activeVehicle, setActiveTab, showToast } = useGarage();
+  const {
+    state,
+    activeVehicle,
+    setActiveTab,
+    setContractsSubTab,
+    showToast,
+  } = useGarage();
 
   const [scenario, setScenario] =
     useState<IncidentScenario>('windshield_damage');
@@ -120,325 +123,290 @@ export const IncidentGuideView: React.FC = () => {
     }
   };
 
-  const toggleBtn = (active: boolean) =>
-    `rounded-xl border px-3 py-2 text-xs font-medium transition-colors cursor-pointer ${
+  const ctxChip = (active: boolean) =>
+    `rounded-[4px] border px-2.5 py-1.5 text-[11px] font-medium transition-colors cursor-pointer select-none ${
       active
-        ? 'border-[#3B82F6] bg-[#2563EB]/20 text-blue-200'
-        : 'border-white/10 bg-white/[0.03] text-slate-300 hover:bg-white/[0.06]'
+        ? 'border-[#2F6BFF] bg-[#2F6BFF]/18 text-white'
+        : 'border-white/[0.1] bg-[#0C1018] text-slate-400'
     }`;
 
   return (
     <div className="space-y-5">
-      <header className="space-y-1">
-        <div className="flex items-center gap-2">
-          <ShieldAlert className="h-5 w-5 text-rose-400" />
-          <h1 className="text-lg font-semibold tracking-tight">
-            {t('incident.title')}
-          </h1>
-        </div>
-        <p className="text-xs text-slate-400">{t('incident.subtitle')}</p>
-      </header>
-
-      {/* Step 1: Scenario picker */}
-      <section className={`${cardClass} space-y-3`}>
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-          {t('incident.selectScenario')}
-        </h2>
-        <div className="flex flex-wrap gap-2">
+      {/* Scenario Selector */}
+      <section className="space-y-2.5">
+        <div className={sectionTitleClass}>{t('incident.selectScenario')}</div>
+        <div className="flex flex-wrap gap-1.5">
           {SCENARIOS.map((sc) => (
             <button
               key={sc}
               type="button"
               onClick={() => setScenario(sc)}
-              className={`rounded-xl px-3.5 py-2 text-xs font-medium transition-colors cursor-pointer ${
+              className={`rounded-[4px] border px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer select-none ${
                 scenario === sc
-                  ? 'bg-[#2563EB] text-white shadow-sm'
-                  : 'border border-white/10 bg-white/[0.03] text-slate-300 hover:bg-white/[0.07]'
+                  ? 'border-white bg-white text-[#05070B]'
+                  : 'border-white/[0.1] bg-[#0C1018] text-slate-300'
               }`}
             >
               {t(`incident.scenarios.${sc}`)}
             </button>
           ))}
         </div>
-
-        {/* Step 2: Context toggles */}
-        <div className="pt-3 border-t border-white/10 space-y-2.5">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-            {t('incident.contextTitle')}
-          </h2>
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => setIsParked((v) => !v)}
-              className={toggleBtn(isParked)}
-            >
-              {t('incident.context.isParked')}
-            </button>
-            <button
-              type="button"
-              onClick={() => setThirdPartyUnknown((v) => !v)}
-              className={toggleBtn(thirdPartyUnknown)}
-            >
-              {t('incident.context.thirdPartyUnknown')}
-            </button>
-            <button
-              type="button"
-              onClick={() => setHasInjuries((v) => !v)}
-              className={toggleBtn(hasInjuries)}
-            >
-              {t('incident.context.hasInjuries')}
-            </button>
-            <button
-              type="button"
-              onClick={() => setOnHighway((v) => !v)}
-              className={toggleBtn(onHighway)}
-            >
-              {t('incident.context.onHighway')}
-            </button>
-            <button
-              type="button"
-              onClick={() => setIsAbroad((v) => !v)}
-              className={toggleBtn(isAbroad)}
-            >
-              {t('incident.context.isAbroad')}
-            </button>
-          </div>
-          <div className="max-w-xs pt-1">
-            <input
-              type="number"
-              min={0}
-              placeholder={t('incident.context.estimatedAmount', { currency })}
-              value={estimatedAmount}
-              onChange={(e) => setEstimatedAmount(e.target.value)}
-              className={inputClass}
-            />
-          </div>
-        </div>
       </section>
 
-      {/* Police Alert Banner */}
+      {/* Compact Context Row */}
+      <section className="space-y-2.5 pb-4 border-b border-white/[0.08]">
+        <div className="flex flex-wrap gap-1.5">
+          <button
+            type="button"
+            onClick={() => setIsParked((v) => !v)}
+            className={ctxChip(isParked)}
+          >
+            {t('incident.context.isParked')}
+          </button>
+          <button
+            type="button"
+            onClick={() => setThirdPartyUnknown((v) => !v)}
+            className={ctxChip(thirdPartyUnknown)}
+          >
+            {t('incident.context.thirdPartyUnknown')}
+          </button>
+          <button
+            type="button"
+            onClick={() => setHasInjuries((v) => !v)}
+            className={ctxChip(hasInjuries)}
+          >
+            {t('incident.context.hasInjuries')}
+          </button>
+          <button
+            type="button"
+            onClick={() => setOnHighway((v) => !v)}
+            className={ctxChip(onHighway)}
+          >
+            {t('incident.context.onHighway')}
+          </button>
+          <button
+            type="button"
+            onClick={() => setIsAbroad((v) => !v)}
+            className={ctxChip(isAbroad)}
+          >
+            {t('incident.context.isAbroad')}
+          </button>
+        </div>
+
+        <input
+          type="number"
+          min={0}
+          placeholder={t('incident.context.estimatedAmount', { currency })}
+          value={estimatedAmount}
+          onChange={(e) => setEstimatedAmount(e.target.value)}
+          className={inputClass}
+        />
+      </section>
+
+      {/* Police Alert */}
       {decision.policeAdvice.urgency !== 'not_required' && (
         <section
-          className={`rounded-2xl border p-4 sm:p-5 space-y-3 ${
+          className={`rounded-[6px] border border-l-[3px] p-3.5 space-y-3 ${
             decision.policeAdvice.urgency === 'mandatory'
-              ? 'border-rose-500/45 bg-rose-500/15'
-              : 'border-amber-500/40 bg-amber-500/12'
+              ? 'border-rose-500/35 border-l-rose-500 bg-rose-500/10'
+              : 'border-amber-500/30 border-l-amber-400 bg-amber-500/10'
           }`}
         >
-          <div className="flex items-start gap-2.5">
+          <div className="flex items-start gap-2">
             <AlertTriangle
-              className={`h-5 w-5 shrink-0 mt-0.5 ${
+              className={`h-4 w-4 shrink-0 mt-0.5 ${
                 decision.policeAdvice.urgency === 'mandatory'
                   ? 'text-rose-400'
                   : 'text-amber-300'
               }`}
             />
             <div className="space-y-1">
-              <h2 className="text-sm font-semibold">
+              <div className="text-xs font-semibold">
                 {decision.policeAdvice.urgency === 'mandatory'
                   ? t('incident.policeMandatory')
                   : t('incident.policeRecommended')}
-              </h2>
-              <ul className="space-y-1 text-xs text-slate-200">
-                {decision.policeAdvice.reasonKeys.map((rk) => (
-                  <li key={rk}>• {t(rk)}</li>
-                ))}
-              </ul>
+              </div>
+              {decision.policeAdvice.reasonKeys.map((rk) => (
+                <p key={rk} className="text-[11px] text-slate-300">
+                  {t(rk)}
+                </p>
+              ))}
             </div>
           </div>
 
           <div className="flex flex-wrap gap-2">
             <a
               href={telHref(decision.policeAdvice.policePhone)}
-              className="inline-flex items-center gap-2 rounded-xl bg-rose-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-rose-700"
+              className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-2 rounded-[6px] bg-rose-600 px-3 text-xs font-semibold text-white"
             >
-              <Phone className="h-4 w-4" />
+              <Phone className="h-3.5 w-3.5" />
               {t('incident.callPoliceBtn', {
                 phone: decision.policeAdvice.policePhone,
               })}
             </a>
-
             {decision.policeAdvice.medicalPhone && (
               <a
                 href={telHref(decision.policeAdvice.medicalPhone)}
-                className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-2.5 text-xs font-semibold text-slate-950 hover:bg-amber-400"
+                className="inline-flex min-h-[38px] items-center justify-center gap-2 rounded-[6px] bg-amber-400 px-3 text-xs font-semibold text-[#05070B]"
               >
-                <Phone className="h-4 w-4" />
-                {t('incident.callMedicalBtn', {
-                  phone: decision.policeAdvice.medicalPhone,
-                })}
+                <Phone className="h-3.5 w-3.5" />
+                {decision.policeAdvice.medicalPhone}
               </a>
             )}
           </div>
         </section>
       )}
 
-      {/* Recommended Best Policy */}
-      <section className={`${cardClass} space-y-4`}>
-        <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-emerald-400">
-          <ShieldCheck className="h-4 w-4" />
-          {t('incident.recommendedTitle')}
-        </div>
+      {/* Recommended Policy */}
+      <section className="rounded-[6px] border border-white/[0.1] bg-[#0C1018] overflow-hidden">
+        <div className="h-[2px] w-full bg-emerald-500" />
+        <div className="p-4 space-y-3.5">
+          <div className={sectionTitleClass}>
+            {t('incident.recommendedTitle')}
+          </div>
 
-        {decision.recommendedOption ? (
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="space-y-1">
-                <h3 className="text-lg font-semibold">
-                  {decision.recommendedOption.insurerName}
-                </h3>
-                <p className="text-sm text-blue-300 font-medium">
-                  {decision.recommendedOption.coverageLabel}
-                </p>
-              </div>
-              <div className="text-right">
-                <div className="text-[11px] text-slate-400">
-                  {t('incident.deductibleLabel')}
+          {decision.recommendedOption ? (
+            <>
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <h3 className="font-display text-base font-semibold truncate">
+                    {decision.recommendedOption.insurerName}
+                  </h3>
+                  <p className="text-xs text-[#60A5FA] font-medium mt-0.5">
+                    {decision.recommendedOption.coverageLabel}
+                  </p>
                 </div>
-                <div className="text-base font-semibold text-amber-300 tabular-nums">
-                  {decision.recommendedOption.deductibleAmount !== null
-                    ? formatMoney(
-                        decision.recommendedOption.deductibleAmount,
-                        decision.recommendedOption.currency,
-                        countryCode
+                <div className="text-right shrink-0">
+                  <div className="text-[10px] uppercase text-slate-500">
+                    {t('incident.deductibleLabel')}
+                  </div>
+                  <div className="font-display text-sm font-semibold text-amber-300 tabular-nums">
+                    {decision.recommendedOption.deductibleAmount !== null
+                      ? formatMoney(
+                          decision.recommendedOption.deductibleAmount,
+                          decision.recommendedOption.currency,
+                          countryCode
+                        )
+                      : t('incident.deductibleUnknown')}
+                  </div>
+                </div>
+              </div>
+
+              {(decision.recommendedOption.bonusSafe ||
+                decision.recommendedOption.preApprovalRequired) && (
+                <div className="flex flex-wrap gap-1.5 text-[11px]">
+                  {decision.recommendedOption.bonusSafe && (
+                    <span className="rounded-[4px] bg-emerald-500/15 px-2 py-0.5 text-emerald-300">
+                      {t('incident.bonusSafeBadge')}
+                    </span>
+                  )}
+                  {decision.recommendedOption.preApprovalRequired && (
+                    <span className="rounded-[4px] bg-amber-500/15 px-2 py-0.5 text-amber-300">
+                      {t('incident.preApprovalBadge')}
+                    </span>
+                  )}
+                </div>
+              )}
+
+              <div className="space-y-2 pt-1">
+                {decision.recommendedOption.contactPhone && (
+                  <a
+                    href={telHref(decision.recommendedOption.contactPhone)}
+                    className={`${primaryBtnClass} w-full`}
+                  >
+                    <Phone className="h-4 w-4" />
+                    {t('common.call')} · {decision.recommendedOption.contactPhone}
+                  </a>
+                )}
+
+                {decision.recommendedOption.policyNumber && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      copyPolicyNumber(
+                        decision.recommendedOption?.policyNumber ?? ''
                       )
-                    : t('incident.deductibleUnknown')}
-                </div>
+                    }
+                    className={`${secondaryBtnClass} w-full justify-between text-xs`}
+                  >
+                    <span className="text-slate-400">
+                      {t('incident.policyNumberLabel')}
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 font-mono text-slate-100">
+                      {decision.recommendedOption.policyNumber}
+                      {copiedPolicy ? (
+                        <Check className="h-3.5 w-3.5 text-emerald-400" />
+                      ) : (
+                        <Copy className="h-3.5 w-3.5 text-slate-400" />
+                      )}
+                    </span>
+                  </button>
+                )}
               </div>
-            </div>
 
-            <div className="flex flex-wrap gap-2 text-xs">
-              {decision.recommendedOption.bonusSafe && (
-                <span className="rounded-lg bg-emerald-500/15 px-2.5 py-1 font-medium text-emerald-300">
-                  {t('incident.bonusSafeBadge')}
-                </span>
-              )}
-              {decision.recommendedOption.preApprovalRequired && (
-                <span className="rounded-lg bg-amber-500/15 px-2.5 py-1 font-medium text-amber-300">
-                  {t('incident.preApprovalBadge')}
-                </span>
-              )}
-              {decision.recommendedOption.limitPerEvent !== null && (
-                <span className="rounded-lg bg-white/10 px-2.5 py-1 text-slate-200">
-                  {t('incident.limitLabel')} :{' '}
-                  {formatMoney(
-                    decision.recommendedOption.limitPerEvent,
-                    decision.recommendedOption.currency,
-                    countryCode
-                  )}
-                </span>
-              )}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2.5 pt-1">
-              {decision.recommendedOption.contactPhone && (
-                <a
-                  href={telHref(decision.recommendedOption.contactPhone)}
-                  className="inline-flex items-center gap-2 rounded-xl bg-[#2563EB] px-4 py-2.5 text-sm font-medium text-white hover:bg-[#1D4ED8]"
-                >
-                  <Phone className="h-4 w-4" />
-                  {t('common.call')} ({decision.recommendedOption.contactPhone})
-                </a>
-              )}
-
-              {decision.recommendedOption.policyNumber && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    copyPolicyNumber(
-                      decision.recommendedOption?.policyNumber ?? ''
-                    )
-                  }
-                  className={secondaryBtnClass}
-                >
-                  {copiedPolicy ? (
-                    <Check className="h-4 w-4 text-emerald-400" />
-                  ) : (
-                    <Copy className="h-4 w-4" />
-                  )}
-                  {t('incident.policyNumberLabel')} :{' '}
-                  <span className="font-mono">
-                    {decision.recommendedOption.policyNumber}
-                  </span>
-                </button>
-              )}
-            </div>
-
-            {decision.alternativeOptions.length > 0 && (
-              <div className="pt-3 border-t border-white/10 space-y-2">
-                <div className="text-xs font-medium text-slate-400">
-                  {t('incident.alternativesTitle')}
-                </div>
-                <div className="space-y-1.5">
+              {decision.alternativeOptions.length > 0 && (
+                <div className="pt-3 border-t border-white/[0.08] space-y-1.5">
+                  <div className="text-[11px] text-slate-500">
+                    {t('incident.alternativesTitle')}
+                  </div>
                   {decision.alternativeOptions.map((alt) => (
                     <div
                       key={`${alt.policyId}-${alt.coverageId}`}
-                      className="flex items-center justify-between rounded-xl bg-white/[0.03] px-3 py-2 text-xs"
+                      className="flex items-center justify-between text-xs py-1"
                     >
-                      <span>
-                        <strong className="text-slate-200">
-                          {alt.insurerName}
-                        </strong>{' '}
-                        · {alt.coverageLabel}
+                      <span className="text-slate-300 truncate pr-2">
+                        {alt.insurerName} · {alt.coverageLabel}
                       </span>
-                      <span className="text-slate-400 tabular-nums">
+                      <span className="text-slate-400 tabular-nums shrink-0">
                         {alt.deductibleAmount !== null
                           ? formatMoney(
                               alt.deductibleAmount,
                               alt.currency,
                               countryCode
                             )
-                          : t('incident.deductibleUnknown')}
+                          : '—'}
                       </span>
                     </div>
                   ))}
                 </div>
-              </div>
-            )}
-          </div>
-        ) : (
-          <div className="space-y-3">
-            <h3 className="text-sm font-semibold">
-              {t('incident.noCoverageTitle')}
-            </h3>
-            <p className="text-xs text-slate-400">
-              {t('incident.noCoverageSubtitle')}
-            </p>
-            <button
-              type="button"
-              onClick={() => setActiveTab('insurance')}
-              className={secondaryBtnClass}
-            >
-              {t('nav.insurance')}
-            </button>
-          </div>
-        )}
+              )}
+            </>
+          ) : (
+            <div className="space-y-3">
+              <p className="text-xs text-slate-400">
+                {t('incident.noCoverageSubtitle')}
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setContractsSubTab('insurance');
+                  setActiveTab('contracts');
+                }}
+                className={`${secondaryBtnClass} w-full`}
+              >
+                {t('nav.insurance')}
+              </button>
+            </div>
+          )}
+        </div>
       </section>
 
-      {/* Leasing Lender Notification */}
+      {/* Leasing Lender Alert */}
       {decision.financingNotification && (
-        <section className="rounded-2xl border border-blue-500/30 bg-blue-500/10 p-4 space-y-2.5">
-          <div className="flex items-center gap-2 text-xs font-semibold text-blue-200">
-            <Building2 className="h-4 w-4" />
+        <section className={`${cardClass} border-l-[3px] border-l-[#2F6BFF] space-y-2`}>
+          <div className="text-xs font-semibold">
             {t('incident.leasingAlertTitle')}
             {decision.financingNotification.lenderName
               ? ` · ${decision.financingNotification.lenderName}`
               : ''}
           </div>
-          <p className="text-xs text-slate-200">
+          <p className="text-[11px] text-slate-400">
             {t(decision.financingNotification.reasonKey)}
-            {decision.financingNotification.thresholdAmount !== undefined
-              ? ` (${formatMoney(
-                  decision.financingNotification.thresholdAmount,
-                  decision.financingNotification.currency,
-                  countryCode
-                )})`
-              : ''}
           </p>
           {decision.financingNotification.lenderPhone && (
             <a
               href={telHref(decision.financingNotification.lenderPhone)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-blue-700"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#60A5FA]"
             >
               <Phone className="h-3.5 w-3.5" />
               {decision.financingNotification.lenderPhone}
@@ -448,28 +416,23 @@ export const IncidentGuideView: React.FC = () => {
       )}
 
       {/* Checklist */}
-      <section className={`${cardClass} space-y-3`}>
-        <h2 className="text-sm font-semibold">{t('incident.checklistTitle')}</h2>
-        <ol className="space-y-2 text-xs text-slate-200">
+      <section className="space-y-2">
+        <h2 className={sectionTitleClass}>{t('incident.checklistTitle')}</h2>
+        <ol className="divide-y divide-white/[0.08] border-y border-white/[0.08] text-xs text-slate-300">
           {decision.checklistStepKeys.map((stepKey, idx) => (
-            <li key={stepKey} className="flex items-start gap-2.5">
-              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400 mt-0.5" />
-              <span>
-                <span className="font-semibold text-slate-400 mr-1">
-                  {idx + 1}.
-                </span>
-                {t(stepKey)}
+            <li key={stepKey} className="flex gap-3 py-2.5">
+              <span className="font-mono text-[11px] text-slate-500 w-4 shrink-0">
+                {idx + 1}.
               </span>
+              <span>{t(stepKey)}</span>
             </li>
           ))}
         </ol>
       </section>
 
-      {/* Mandatory CGA Disclaimer */}
-      <footer className="flex items-start gap-2 rounded-xl border border-white/10 bg-white/[0.02] p-3 text-[11px] text-slate-400">
-        <Info className="h-3.5 w-3.5 shrink-0 mt-0.5" />
-        <span>{t(decision.disclaimerKey)}</span>
-      </footer>
+      <p className="text-[11px] text-slate-500 leading-relaxed">
+        {t(decision.disclaimerKey)}
+      </p>
     </div>
   );
 };

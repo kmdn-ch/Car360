@@ -13,6 +13,7 @@ import {
   inputClass,
   primaryBtnClass,
   secondaryBtnClass,
+  sectionTitleClass,
   selectClass,
 } from '../../shared/components/FormPrimitives';
 import { Modal } from '../../shared/components/Modal';
@@ -37,12 +38,10 @@ export const FinancingView: React.FC = () => {
   const pdfInputRef = useRef<HTMLInputElement>(null);
   const [modalOpen, setModalOpen] = useState(false);
 
-  // Simulator controls
   const [exitMonth, setExitMonth] = useState(36);
   const [projectedKm, setProjectedKm] = useState(60000);
   const [marketValInput, setMarketValInput] = useState('');
 
-  // Form state
   const [finType, setFinType] = useState<FinancingType>('leasing');
   const [lenderName, setLenderName] = useState('');
   const [contractNumber, setContractNumber] = useState('');
@@ -147,162 +146,137 @@ export const FinancingView: React.FC = () => {
     showToast(t(`financing.types.${finType}`));
   };
 
-  const handleDeleteContract = async () => {
-    if (!contract) return;
-    await updateState((prev) => ({
-      ...prev,
-      financingContracts: prev.financingContracts.filter(
-        (c) => c.id !== contract.id
-      ),
-    }));
-  };
-
   return (
-    <div className="space-y-6">
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-lg font-semibold tracking-tight">
-            {t('financing.title')}
-          </h1>
-          <p className="text-xs text-slate-400">{t('financing.subtitle')}</p>
-        </div>
-
-        <div className="flex flex-wrap gap-2">
-          <input
-            ref={pdfInputRef}
-            type="file"
-            accept=".pdf,.txt"
-            onChange={handleUploadPdf}
-            className="hidden"
-          />
-          <button
-            type="button"
-            onClick={() => pdfInputRef.current?.click()}
-            className={secondaryBtnClass}
-          >
-            <FileUp className="h-4 w-4 text-[#60A5FA]" />
-            {t('financing.importContractPdf')}
-          </button>
-          <button
-            type="button"
-            onClick={() => setModalOpen(true)}
-            className={primaryBtnClass}
-          >
-            <Plus className="h-4 w-4" />
-            {t('financing.addContract')}
-          </button>
-        </div>
-      </header>
+    <div className="space-y-5">
+      <div className="grid grid-cols-2 gap-2">
+        <input
+          ref={pdfInputRef}
+          type="file"
+          accept=".pdf,.txt"
+          onChange={handleUploadPdf}
+          className="hidden"
+        />
+        <button
+          type="button"
+          onClick={() => pdfInputRef.current?.click()}
+          className={`${secondaryBtnClass} text-xs`}
+        >
+          <FileUp className="h-3.5 w-3.5 text-[#2F6BFF]" />
+          {t('financing.importContractPdf')}
+        </button>
+        <button
+          type="button"
+          onClick={() => setModalOpen(true)}
+          className={`${primaryBtnClass} text-xs`}
+        >
+          <Plus className="h-3.5 w-3.5" />
+          {t('financing.addContract')}
+        </button>
+      </div>
 
       {!contract ? (
-        <div className={`${cardClass} text-center py-8 text-xs text-slate-400`}>
+        <p className="py-8 text-center text-xs text-slate-500 border-y border-white/[0.08]">
           {t('financing.emptyState')}
-        </div>
+        </p>
       ) : (
         <>
-          {/* Contract Summary */}
-          <section className={`${cardClass} space-y-4`}>
-            <div className="flex items-start justify-between gap-3 border-b border-white/10 pb-3">
+          <section className={`${cardClass} space-y-3`}>
+            <div className="flex items-start justify-between gap-2 pb-2.5 border-b border-white/[0.08]">
               <div>
-                <div className="flex items-center gap-2">
-                  <span className="rounded-lg bg-[#2563EB]/20 px-2 py-0.5 text-xs font-medium text-blue-300">
-                    {t(`financing.types.${contract.type}`)}
-                  </span>
-                  {contract.lenderName && (
-                    <h2 className="text-base font-semibold">
-                      {contract.lenderName}
-                    </h2>
-                  )}
+                <div className="text-[11px] uppercase tracking-wider text-[#60A5FA] font-semibold">
+                  {t(`financing.types.${contract.type}`)}
                 </div>
-                {contract.contractNumber && (
-                  <p className="mt-1 text-xs font-mono text-slate-400">
-                    {contract.contractNumber}
-                  </p>
+                {contract.lenderName && (
+                  <h2 className="font-display text-sm font-semibold mt-0.5">
+                    {contract.lenderName}
+                  </h2>
                 )}
               </div>
               <button
                 type="button"
-                onClick={handleDeleteContract}
+                onClick={() =>
+                  updateState((prev) => ({
+                    ...prev,
+                    financingContracts: prev.financingContracts.filter(
+                      (c) => c.id !== contract.id
+                    ),
+                  }))
+                }
                 aria-label={t('common.delete')}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-500/15 hover:text-rose-300 cursor-pointer"
+                className="p-1 text-slate-500 hover:text-rose-400 cursor-pointer"
               >
-                <Trash2 className="h-4 w-4" />
+                <Trash2 className="h-3.5 w-3.5" />
               </button>
             </div>
 
-            <dl className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
+            <div className="grid grid-cols-2 gap-3 text-xs">
               <div>
-                <dt className="text-slate-400">{t('financing.monthlyPayment')}</dt>
-                <dd className="mt-1 text-sm font-semibold tabular-nums">
+                <div className="text-[11px] text-slate-500">
+                  {t('financing.monthlyPayment')}
+                </div>
+                <div className="font-display text-sm font-semibold tabular-nums mt-0.5">
                   {formatMoney(
                     contract.monthlyPayment,
                     contract.currency,
                     countryCode
                   )}
-                </dd>
+                </div>
               </div>
               <div>
-                <dt className="text-slate-400">{t('financing.duration')}</dt>
-                <dd className="mt-1 text-sm font-semibold tabular-nums">
+                <div className="text-[11px] text-slate-500">
+                  {t('financing.duration')}
+                </div>
+                <div className="font-display text-sm font-semibold tabular-nums mt-0.5">
                   {contract.durationMonths
                     ? `${contract.durationMonths} ${t('common.months')}`
                     : '—'}
-                </dd>
+                </div>
               </div>
               <div>
-                <dt className="text-slate-400">{t('financing.residualValue')}</dt>
-                <dd className="mt-1 text-sm font-semibold tabular-nums">
+                <div className="text-[11px] text-slate-500">
+                  {t('financing.residualValue')}
+                </div>
+                <div className="font-display text-sm font-semibold tabular-nums mt-0.5">
                   {formatMoney(
                     contract.residualValue,
                     contract.currency,
                     countryCode
                   )}
-                </dd>
+                </div>
               </div>
               <div>
-                <dt className="text-slate-400">{t('financing.annualKm')}</dt>
-                <dd className="mt-1 text-sm font-semibold tabular-nums">
+                <div className="text-[11px] text-slate-500">
+                  {t('financing.annualKm')}
+                </div>
+                <div className="font-display text-sm font-semibold tabular-nums mt-0.5">
                   {contract.annualKmAllowance
                     ? `${formatNumber(contract.annualKmAllowance, countryCode)} ${t('common.km')}`
                     : '—'}
-                </dd>
+                </div>
               </div>
-            </dl>
-
-            {contract.includedOptions.length > 0 && (
-              <div className="flex flex-wrap gap-1.5 pt-2 border-t border-white/10">
-                {contract.includedOptions.map((opt) => (
-                  <span
-                    key={opt}
-                    className="rounded-lg bg-white/[0.06] px-2.5 py-1 text-xs text-slate-300"
-                  >
-                    {opt}
-                  </span>
-                ))}
-              </div>
-            )}
+            </div>
           </section>
 
-          {/* Buyout vs Restitution Simulator */}
           {exitEval && contract.durationMonths && (
-            <section className={`${cardClass} space-y-4`}>
-              <h2 className="text-sm font-semibold">
+            <section className={`${cardClass} space-y-3.5`}>
+              <h2 className={sectionTitleClass}>
                 {t('financing.simulatorTitle')}
               </h2>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <Field
-                  label={`${t('financing.exitMonth')} (${exitMonth} / ${contract.durationMonths})`}
-                >
-                  <input
-                    type="range"
-                    min={1}
-                    max={contract.durationMonths}
-                    value={Math.min(exitMonth, contract.durationMonths)}
-                    onChange={(e) => setExitMonth(Number(e.target.value))}
-                    className="w-full accent-[#2563EB]"
-                  />
-                </Field>
+              <Field
+                label={`${t('financing.exitMonth')} · ${exitMonth}/${contract.durationMonths}`}
+              >
+                <input
+                  type="range"
+                  min={1}
+                  max={contract.durationMonths}
+                  value={Math.min(exitMonth, contract.durationMonths)}
+                  onChange={(e) => setExitMonth(Number(e.target.value))}
+                  className="w-full accent-[#2F6BFF]"
+                />
+              </Field>
+
+              <div className="grid grid-cols-2 gap-2.5">
                 <Field label={t('financing.projectedKm')}>
                   <input
                     type="number"
@@ -327,12 +301,12 @@ export const FinancingView: React.FC = () => {
                 </Field>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-                <div className="rounded-xl border border-white/10 bg-white/[0.02] p-3">
-                  <div className="text-slate-400">
+              <div className="grid grid-cols-2 rounded-[4px] border border-white/[0.08] bg-[#080B12] text-xs">
+                <div className="p-2.5 border-r border-white/[0.08]">
+                  <div className="text-[10px] text-slate-500">
                     {t('financing.totalBuyout')}
                   </div>
-                  <div className="mt-1 text-base font-semibold tabular-nums">
+                  <div className="mt-0.5 font-display font-semibold tabular-nums">
                     {formatMoney(
                       exitEval.totalBuyoutCost,
                       exitEval.currency,
@@ -340,11 +314,11 @@ export const FinancingView: React.FC = () => {
                     )}
                   </div>
                 </div>
-                <div className="rounded-xl border border-white/10 bg-white/[0.02] p-3">
-                  <div className="text-slate-400">
+                <div className="p-2.5">
+                  <div className="text-[10px] text-slate-500">
                     {t('financing.totalRestitution')}
                   </div>
-                  <div className="mt-1 text-base font-semibold tabular-nums">
+                  <div className="mt-0.5 font-display font-semibold tabular-nums">
                     {formatMoney(
                       exitEval.totalRestitutionCost,
                       exitEval.currency,
@@ -352,53 +326,33 @@ export const FinancingView: React.FC = () => {
                     )}
                   </div>
                 </div>
-                {exitEval.netBuyoutAfterResale !== null && (
-                  <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3">
-                    <div className="text-emerald-300">
-                      {exitEval.recommendedPath === 'buyout'
-                        ? t('financing.recBuyout')
-                        : t('financing.recRestitution')}
-                    </div>
-                    <div className="mt-1 text-base font-semibold tabular-nums">
-                      {formatMoney(
-                        exitEval.netBuyoutAfterResale,
-                        exitEval.currency,
-                        countryCode
-                      )}
-                    </div>
-                  </div>
-                )}
               </div>
             </section>
           )}
 
-          {/* Amortization Table */}
           {amortization && amortization.rows.length > 0 && (
-            <section className={`${cardClass} space-y-3`}>
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-sm font-semibold">
+            <section className="space-y-2">
+              <div className="flex items-center justify-between">
+                <h2 className={sectionTitleClass}>
                   {t('financing.scheduleTitle')}
                 </h2>
-                <span className="rounded-lg bg-white/10 px-2.5 py-0.5 text-[11px] text-slate-300">
+                <span className="text-[10px] text-slate-500">
                   {amortization.usedExtractedTable
                     ? t('financing.sourceExtracted')
                     : t('financing.sourceCalculated')}
                 </span>
               </div>
 
-              <div className="overflow-x-auto max-h-80">
-                <table className="w-full text-left text-xs">
-                  <thead className="sticky top-0 bg-[#101624] text-slate-400 border-b border-white/10">
+              <div className="overflow-x-auto max-h-64 rounded-[6px] border border-white/[0.08] bg-[#0C1018]">
+                <table className="w-full text-left text-[11px]">
+                  <thead className="sticky top-0 bg-[#0E131E] text-slate-400 border-b border-white/[0.08]">
                     <tr>
-                      <th className="py-2 pr-3">{t('financing.colMonth')}</th>
-                      <th className="py-2 pr-3">{t('financing.colDate')}</th>
-                      <th className="py-2 pr-3 text-right">
-                        {t('financing.colPayment')}
-                      </th>
-                      <th className="py-2 pr-3 text-right">
+                      <th className="py-2 px-2.5">#</th>
+                      <th className="py-2 px-2">{t('financing.colDate')}</th>
+                      <th className="py-2 px-2 text-right">
                         {t('financing.colBalance')}
                       </th>
-                      <th className="py-2 text-right">
+                      <th className="py-2 px-2.5 text-right">
                         {t('financing.colBuyout')}
                       </th>
                     </tr>
@@ -406,27 +360,20 @@ export const FinancingView: React.FC = () => {
                   <tbody className="divide-y divide-white/[0.06] tabular-nums">
                     {amortization.rows.map((row) => (
                       <tr key={row.monthIndex}>
-                        <td className="py-2 pr-3 font-medium">
-                          #{row.monthIndex}
+                        <td className="py-1.5 px-2.5 font-mono text-slate-400">
+                          {row.monthIndex}
                         </td>
-                        <td className="py-2 pr-3 text-slate-400">
+                        <td className="py-1.5 px-2 text-slate-400">
                           {formatDateDisplay(row.dueDate, countryCode)}
                         </td>
-                        <td className="py-2 pr-3 text-right">
-                          {formatMoney(
-                            row.monthlyPayment,
-                            contract.currency,
-                            countryCode
-                          )}
-                        </td>
-                        <td className="py-2 pr-3 text-right">
+                        <td className="py-1.5 px-2 text-right">
                           {formatMoney(
                             row.remainingBalance,
                             contract.currency,
                             countryCode
                           )}
                         </td>
-                        <td className="py-2 text-right font-medium text-blue-300">
+                        <td className="py-1.5 px-2.5 text-right text-[#60A5FA] font-medium">
                           {formatMoney(
                             row.earlyBuyoutValue,
                             contract.currency,
@@ -443,15 +390,13 @@ export const FinancingView: React.FC = () => {
         </>
       )}
 
-      {/* Add/Edit Contract Modal */}
       <Modal
         open={modalOpen}
         title={t('financing.addContract')}
         onClose={() => setModalOpen(false)}
-        maxWidthClass="max-w-2xl"
       >
-        <form onSubmit={handleSaveContract} className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <form onSubmit={handleSaveContract} className="space-y-3">
+          <div className="grid grid-cols-2 gap-2.5">
             <Field label={t('insurance.form.role')}>
               <select
                 value={finType}
@@ -473,14 +418,8 @@ export const FinancingView: React.FC = () => {
                 className={inputClass}
               />
             </Field>
-            <Field label={t('financing.contractNumber')}>
-              <input
-                type="text"
-                value={contractNumber}
-                onChange={(e) => setContractNumber(e.target.value)}
-                className={inputClass}
-              />
-            </Field>
+          </div>
+          <div className="grid grid-cols-2 gap-2.5">
             <Field label={t('insurance.form.startDate')}>
               <input
                 type="date"
@@ -490,6 +429,16 @@ export const FinancingView: React.FC = () => {
                 className={inputClass}
               />
             </Field>
+            <Field label={t('financing.contractNumber')}>
+              <input
+                type="text"
+                value={contractNumber}
+                onChange={(e) => setContractNumber(e.target.value)}
+                className={inputClass}
+              />
+            </Field>
+          </div>
+          <div className="grid grid-cols-2 gap-2.5">
             <Field label={`${t('financing.monthlyPayment')} (${currency})`}>
               <input
                 type="number"
@@ -507,6 +456,8 @@ export const FinancingView: React.FC = () => {
                 className={inputClass}
               />
             </Field>
+          </div>
+          <div className="grid grid-cols-2 gap-2.5">
             <Field label={`${t('financing.netPrice')} (${currency})`}>
               <input
                 type="number"
@@ -525,6 +476,8 @@ export const FinancingView: React.FC = () => {
                 className={inputClass}
               />
             </Field>
+          </div>
+          <div className="grid grid-cols-2 gap-2.5">
             <Field label={`${t('financing.residualValue')} (${currency})`}>
               <input
                 type="number"
@@ -543,6 +496,8 @@ export const FinancingView: React.FC = () => {
                 className={inputClass}
               />
             </Field>
+          </div>
+          <div className="grid grid-cols-2 gap-2.5">
             <Field label={t('financing.annualKm')}>
               <input
                 type="number"
@@ -551,7 +506,7 @@ export const FinancingView: React.FC = () => {
                 className={inputClass}
               />
             </Field>
-            <Field label={`${t('financing.excessKmFee')} (${currency}/km)`}>
+            <Field label={`${t('financing.excessKmFee')} (${currency})`}>
               <input
                 type="number"
                 step="0.01"
@@ -560,17 +515,16 @@ export const FinancingView: React.FC = () => {
                 className={inputClass}
               />
             </Field>
-            <Field label={`${t('financing.damageThreshold')} (${currency})`}>
-              <input
-                type="number"
-                step="1"
-                value={damageThreshold}
-                onChange={(e) => setDamageThreshold(e.target.value)}
-                className={inputClass}
-              />
-            </Field>
           </div>
-          <div className="flex justify-end gap-2">
+          <Field label={`${t('financing.damageThreshold')} (${currency})`}>
+            <input
+              type="number"
+              value={damageThreshold}
+              onChange={(e) => setDamageThreshold(e.target.value)}
+              className={inputClass}
+            />
+          </Field>
+          <div className="grid grid-cols-2 gap-2.5 pt-2">
             <button
               type="button"
               onClick={() => setModalOpen(false)}

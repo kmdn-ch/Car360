@@ -1,13 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import {
-  AlertTriangle,
   CalendarPlus,
-  Disc,
-  FileUp,
-  Gauge,
+  ChevronRight,
+  Plus,
   ShieldAlert,
-  ShieldCheck,
-  Wallet,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useGarage } from '../../app/GarageProvider';
@@ -17,10 +13,10 @@ import {
 } from '../../domain/engines';
 import {
   Field,
-  cardClass,
   inputClass,
   primaryBtnClass,
   secondaryBtnClass,
+  sectionTitleClass,
 } from '../../shared/components/FormPrimitives';
 import { Modal } from '../../shared/components/Modal';
 import { downloadIcsReminder } from '../../shared/utils/files';
@@ -146,174 +142,164 @@ export const DashboardView: React.FC = () => {
     showToast(`${formatNumber(kmVal, countryCode)} ${t('common.km')}`);
   };
 
+  const paceRatio =
+    mileageMetrics?.contractAnnualAllowanceKm &&
+    mileageMetrics.contractAnnualAllowanceKm > 0
+      ? Math.min(
+          100,
+          Math.round(
+            (mileageMetrics.annualizedKmPerYear /
+              mileageMetrics.contractAnnualAllowanceKm) *
+              100
+          )
+        )
+      : null;
+
   return (
     <div className="space-y-6">
-      {/* Hero Vehicle Card */}
-      <section className={`${cardClass} space-y-4`}>
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="space-y-1">
-            <h1 className="text-xl font-semibold tracking-tight">
-              {activeVehicle.nickname ||
-                `${activeVehicle.make} ${activeVehicle.model}`}
-            </h1>
-            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
-              <span>
-                {activeVehicle.make} {activeVehicle.model}
+      {/* Instrument Cluster: Odometer */}
+      <section className="space-y-3 pb-5 border-b border-white/[0.08]">
+        <div className="flex items-end justify-between gap-3">
+          <div>
+            <div className={sectionTitleClass}>{t('dashboard.odometer')}</div>
+            <div className="mt-1 font-display text-3xl font-semibold tracking-tight tabular-nums leading-none">
+              {formatNumber(activeVehicle.currentMileageKm, countryCode)}{' '}
+              <span className="text-sm font-normal text-slate-500">
+                {t('common.km')}
               </span>
-              <span>·</span>
-              <span>{t(`fuel.${activeVehicle.fuelType}`)}</span>
-              {activeVehicle.plateNumber && (
-                <>
-                  <span>·</span>
-                  <span className="rounded-md bg-white/10 px-2 py-0.5 font-mono text-slate-200">
-                    {activeVehicle.plateNumber}
-                  </span>
-                </>
-              )}
             </div>
-            {activeVehicle.vin && (
-              <div className="text-[11px] font-mono text-slate-500">
-                VIN {activeVehicle.vin}
-              </div>
-            )}
           </div>
 
           <button
             type="button"
             onClick={openMileageModal}
-            className={primaryBtnClass}
+            className="inline-flex h-9 items-center gap-1.5 rounded-[4px] border border-white/[0.12] bg-[#0E131E] px-3 text-xs font-medium text-slate-200 active:bg-white/[0.08] cursor-pointer"
           >
-            <Gauge className="h-4 w-4" />
-            <span className="tabular-nums">
-              {formatNumber(activeVehicle.currentMileageKm, countryCode)}{' '}
-              {t('common.km')}
-            </span>
+            <Plus className="h-3.5 w-3.5 text-[#2F6BFF]" />
+            {t('dashboard.updateMileage')}
           </button>
         </div>
 
-        {/* Emergency & Upload shortcuts */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-          <button
-            type="button"
-            onClick={() => setActiveTab('incident')}
-            className="flex items-center gap-2.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-left text-xs font-medium text-rose-200 hover:bg-rose-500/15 transition-colors cursor-pointer"
-          >
-            <ShieldAlert className="h-4 w-4 shrink-0 text-rose-400" />
-            <span>{t('dashboard.quickIncidentCta')}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('documents')}
-            className="flex items-center gap-2.5 rounded-xl border border-[#3B82F6]/30 bg-[#2563EB]/10 px-4 py-3 text-left text-xs font-medium text-blue-200 hover:bg-[#2563EB]/15 transition-colors cursor-pointer"
-          >
-            <FileUp className="h-4 w-4 shrink-0 text-[#60A5FA]" />
-            <span>{t('dashboard.quickUploadCta')}</span>
-          </button>
-        </div>
+        {paceRatio !== null && (
+          <div className="space-y-1.5 pt-1">
+            <div className="h-[3px] w-full bg-white/[0.08]">
+              <div
+                className={`h-full ${
+                  paceRatio > 100 ? 'bg-rose-500' : 'bg-[#2F6BFF]'
+                }`}
+                style={{ width: `${paceRatio}%` }}
+              />
+            </div>
+            <div className="flex justify-between text-[11px] text-slate-500 tabular-nums">
+              <span>
+                {formatNumber(
+                  mileageMetrics?.annualizedKmPerYear ?? 0,
+                  countryCode
+                )}{' '}
+                {t('common.km')}
+                {t('common.perYear')}
+              </span>
+              <span>
+                {t('dashboard.contractAllowance')}{' '}
+                {formatNumber(
+                  mileageMetrics?.contractAnnualAllowanceKm ?? 0,
+                  countryCode
+                )}{' '}
+                {t('common.km')}
+              </span>
+            </div>
+          </div>
+        )}
       </section>
 
-      {/* KPIs Grid */}
-      <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className={cardClass}>
-          <div className="flex items-center gap-1.5 text-xs text-slate-400">
-            <Gauge className="h-3.5 w-3.5 text-[#60A5FA]" />
+      {/* Sharp 2x2 Hairline Metric Grid */}
+      <section className="grid grid-cols-2 rounded-[6px] border border-white/[0.09] bg-[#0C1018] overflow-hidden">
+        <div className="p-3.5 border-r border-b border-white/[0.08]">
+          <div className="text-[11px] text-slate-500">
             {t('dashboard.annualPace')}
           </div>
-          <div className="mt-2 text-lg font-semibold tabular-nums">
-            {formatNumber(mileageMetrics?.annualizedKmPerYear ?? 0, countryCode)}{' '}
-            <span className="text-xs font-normal text-slate-400">
+          <div className="mt-1 font-display text-base font-semibold tabular-nums">
+            {formatNumber(mileageMetrics?.annualizedKmPerYear ?? 0, countryCode)}
+            <span className="ml-1 text-[11px] font-normal text-slate-500">
               {t('common.km')}
-              {t('common.perYear')}
             </span>
           </div>
-          {mileageMetrics?.contractAnnualAllowanceKm && (
-            <div className="mt-1 text-[11px] text-slate-400">
-              {t('dashboard.contractAllowance')} :{' '}
-              {formatNumber(
-                mileageMetrics.contractAnnualAllowanceKm,
-                countryCode
-              )}{' '}
-              {t('common.km')}
-            </div>
-          )}
         </div>
 
-        <div className={cardClass}>
-          <div className="flex items-center gap-1.5 text-xs text-slate-400">
-            <Disc className="h-3.5 w-3.5 text-emerald-400" />
-            {t('dashboard.mountedTires')}
-          </div>
-          <div className="mt-2 text-sm font-semibold truncate">
-            {mountedTireSet ? mountedTireSet.name : t('dashboard.noTireSet')}
-          </div>
-          {mountedTireSet && (
-            <div className="mt-1 text-[11px] text-slate-400">
-              {t(`maintenance.seasons.${mountedTireSet.season}`)}
-              {mountedTireSet.treadDepthMm !== undefined
-                ? ` · ${mountedTireSet.treadDepthMm} mm`
-                : ''}
-            </div>
-          )}
-        </div>
-
-        <div className={cardClass}>
-          <div className="flex items-center gap-1.5 text-xs text-slate-400">
-            <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
-            {t('dashboard.activePolicies')}
-          </div>
-          <div className="mt-2 text-lg font-semibold tabular-nums">
-            {vehiclePolicies.length}
-          </div>
-          <div className="mt-1 text-[11px] text-slate-400">
-            {formatMoney(monthlyInsurance, currency, countryCode)}{' '}
-            {t('common.perMonth')}
-          </div>
-        </div>
-
-        <div className={cardClass}>
-          <div className="flex items-center gap-1.5 text-xs text-slate-400">
-            <Wallet className="h-3.5 w-3.5 text-amber-400" />
+        <div className="p-3.5 border-b border-white/[0.08]">
+          <div className="text-[11px] text-slate-500">
             {t('dashboard.monthlyFixed')}
           </div>
-          <div className="mt-2 text-lg font-semibold tabular-nums">
+          <div className="mt-1 font-display text-base font-semibold tabular-nums">
             {formatMoney(monthlyFixedTotal, currency, countryCode)}
           </div>
-          <div className="mt-1 text-[11px] text-slate-400">
-            {t('common.perMonth')}
+        </div>
+
+        <div className="p-3.5 border-r border-white/[0.08]">
+          <div className="text-[11px] text-slate-500">
+            {t('dashboard.mountedTires')}
+          </div>
+          <div className="mt-1 text-xs font-semibold truncate">
+            {mountedTireSet ? mountedTireSet.name : '—'}
+          </div>
+        </div>
+
+        <div className="p-3.5">
+          <div className="text-[11px] text-slate-500">
+            {t('dashboard.activePolicies')}
+          </div>
+          <div className="mt-1 font-display text-base font-semibold tabular-nums">
+            {vehiclePolicies.length}
           </div>
         </div>
       </section>
 
-      {/* Active Alerts */}
-      <section className={`${cardClass} space-y-3`}>
-        <h2 className="text-sm font-semibold tracking-tight">
-          {t('dashboard.alertsTitle')}
-        </h2>
+      {/* Direct Incident Entry Strip */}
+      <button
+        type="button"
+        onClick={() => setActiveTab('incident')}
+        className="flex w-full items-center justify-between gap-3 rounded-[6px] border border-white/[0.09] border-l-[3px] border-l-rose-500 bg-[#0C1018] px-3.5 py-3 text-left active:bg-white/[0.04] cursor-pointer"
+      >
+        <div className="flex items-center gap-2.5 min-w-0">
+          <ShieldAlert className="h-4 w-4 shrink-0 text-rose-400" />
+          <span className="text-xs font-medium text-slate-100 truncate">
+            {t('dashboard.quickIncidentCta')}
+          </span>
+        </div>
+        <ChevronRight className="h-4 w-4 shrink-0 text-slate-500" />
+      </button>
+
+      {/* Hairline Alerts List */}
+      <section className="space-y-2">
+        <h2 className={sectionTitleClass}>{t('dashboard.alertsTitle')}</h2>
 
         {alerts.length === 0 ? (
-          <p className="text-xs text-slate-400">{t('dashboard.noAlerts')}</p>
+          <p className="py-4 text-xs text-slate-500">
+            {t('dashboard.noAlerts')}
+          </p>
         ) : (
-          <div className="space-y-2.5">
+          <div className="divide-y divide-white/[0.08] border-y border-white/[0.08]">
             {alerts.map((alert) => {
-              const borderClass =
+              const dotClass =
                 alert.severity === 'urgent'
-                  ? 'border-rose-500/35 bg-rose-500/10'
+                  ? 'bg-rose-500'
                   : alert.severity === 'warning'
-                    ? 'border-amber-500/35 bg-amber-500/10'
-                    : 'border-blue-500/30 bg-blue-500/10';
+                    ? 'bg-amber-400'
+                    : 'bg-[#2F6BFF]';
               return (
                 <div
                   key={alert.id}
-                  className={`flex flex-wrap items-start justify-between gap-3 rounded-xl border p-3.5 ${borderClass}`}
+                  className="flex items-start justify-between gap-3 py-3"
                 >
                   <div className="flex items-start gap-2.5 min-w-0">
-                    <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-amber-300" />
+                    <span
+                      className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${dotClass}`}
+                    />
                     <div className="min-w-0">
-                      <div className="text-xs font-semibold">
+                      <div className="text-xs font-medium text-slate-100">
                         {t(alert.titleKey, alert.params)}
                       </div>
-                      <div className="mt-0.5 text-xs text-slate-300">
+                      <div className="mt-0.5 text-[11px] text-slate-400">
                         {t(alert.subtitleKey, alert.params)}
                       </div>
                     </div>
@@ -324,10 +310,10 @@ export const DashboardView: React.FC = () => {
                       onClick={() => {
                         if (alert.icsEvent) downloadIcsReminder(alert.icsEvent);
                       }}
-                      className={`${secondaryBtnClass} px-3 py-1.5 text-xs`}
+                      aria-label={t('common.exportIcs')}
+                      className="rounded-[4px] border border-white/[0.1] p-1.5 text-slate-300 hover:bg-white/[0.06] cursor-pointer shrink-0"
                     >
                       <CalendarPlus className="h-3.5 w-3.5" />
-                      {t('common.exportIcs')}
                     </button>
                   )}
                 </div>
@@ -337,7 +323,7 @@ export const DashboardView: React.FC = () => {
         )}
       </section>
 
-      {/* Quick Mileage Modal */}
+      {/* Mileage Bottom Sheet */}
       <Modal
         open={mileageModalOpen}
         title={t('dashboard.mileageModalTitle')}
@@ -362,7 +348,7 @@ export const DashboardView: React.FC = () => {
               className={inputClass}
             />
           </Field>
-          <div className="flex justify-end gap-2">
+          <div className="grid grid-cols-2 gap-2.5 pt-1">
             <button
               type="button"
               onClick={() => setMileageModalOpen(false)}

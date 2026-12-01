@@ -31,11 +31,12 @@ export type StorageStatus = 'loading' | 'ready' | 'error';
 export type AppTabId =
   | 'dashboard'
   | 'incident'
-  | 'insurance'
-  | 'financing'
   | 'maintenance'
+  | 'contracts'
   | 'documents'
   | 'settings';
+
+export type ContractsSubTab = 'insurance' | 'financing';
 
 export interface PendingReviewState {
   vehicleId: string;
@@ -50,6 +51,8 @@ export interface GarageContextValue {
   errorMessage: string | null;
   activeTab: AppTabId;
   setActiveTab: (tab: AppTabId) => void;
+  contractsSubTab: ContractsSubTab;
+  setContractsSubTab: (sub: ContractsSubTab) => void;
   vault: EncryptedDocumentVault;
   toast: string | null;
   showToast: (message: string) => void;
@@ -80,6 +83,8 @@ export const GarageProvider: React.FC<{ children: React.ReactNode }> = ({
   const [status, setStatus] = useState<StorageStatus>('loading');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<AppTabId>('dashboard');
+  const [contractsSubTab, setContractsSubTab] =
+    useState<ContractsSubTab>('insurance');
   const [toast, setToast] = useState<string | null>(null);
   const [pendingReview, setPendingReview] =
     useState<PendingReviewState | null>(null);
@@ -217,6 +222,8 @@ export const GarageProvider: React.FC<{ children: React.ReactNode }> = ({
       errorMessage,
       activeTab,
       setActiveTab,
+      contractsSubTab,
+      setContractsSubTab,
       vault,
       toast,
       showToast,
@@ -234,6 +241,7 @@ export const GarageProvider: React.FC<{ children: React.ReactNode }> = ({
       status,
       errorMessage,
       activeTab,
+      contractsSubTab,
       vault,
       toast,
       showToast,

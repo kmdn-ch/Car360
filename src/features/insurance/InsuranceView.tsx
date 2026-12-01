@@ -4,7 +4,6 @@ import {
   FileUp,
   Phone,
   Plus,
-  ShieldCheck,
   Trash2,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -24,6 +23,7 @@ import {
   inputClass,
   primaryBtnClass,
   secondaryBtnClass,
+  sectionTitleClass,
   selectClass,
 } from '../../shared/components/FormPrimitives';
 import { Modal } from '../../shared/components/Modal';
@@ -66,7 +66,6 @@ export const InsuranceView: React.FC = () => {
   const [policyModalOpen, setPolicyModalOpen] = useState(false);
   const [warrantyModalOpen, setWarrantyModalOpen] = useState(false);
 
-  // Policy form state
   const [insurerName, setInsurerName] = useState('');
   const [policyNumber, setPolicyNumber] = useState('');
   const [policyRole, setPolicyRole] = useState<PolicyRole>('primary_auto');
@@ -75,7 +74,6 @@ export const InsuranceView: React.FC = () => {
   const [annualPremium, setAnnualPremium] = useState('');
   const [noticeDays, setNoticeDays] = useState('90');
   const [claimsPhone, setClaimsPhone] = useState('');
-  const [abroadPhone, setAbroadPhone] = useState('');
   const [selectedCovs, setSelectedCovs] = useState<
     Record<string, { checked: boolean; deductible: string }>
   >(() =>
@@ -93,7 +91,6 @@ export const InsuranceView: React.FC = () => {
     )
   );
 
-  // Warranty form state
   const [warTitle, setWarTitle] = useState('');
   const [warProvider, setWarProvider] = useState('');
   const [warCategory, setWarCategory] =
@@ -181,7 +178,6 @@ export const InsuranceView: React.FC = () => {
       monthlyPremium: annNum ? Math.round((annNum / 12) * 100) / 100 : undefined,
       claimsPhone: claimsPhone.trim() || undefined,
       emergencyPhoneLocal: claimsPhone.trim() || undefined,
-      emergencyPhoneAbroad: abroadPhone.trim() || undefined,
       coverages,
       exclusions: [],
       documentIds: [],
@@ -197,16 +193,8 @@ export const InsuranceView: React.FC = () => {
     setPolicyNumber('');
     setAnnualPremium('');
     setClaimsPhone('');
-    setAbroadPhone('');
     setPolicyModalOpen(false);
     showToast(newPolicy.insurerName);
-  };
-
-  const handleDeletePolicy = async (id: string) => {
-    await updateState((prev) => ({
-      ...prev,
-      insurancePolicies: prev.insurancePolicies.filter((p) => p.id !== id),
-    }));
   };
 
   const handleAddWarranty = async (e: React.FormEvent) => {
@@ -225,7 +213,6 @@ export const InsuranceView: React.FC = () => {
       createdAt: nowIso,
       updatedAt: nowIso,
     };
-
     await updateState((prev) => ({
       ...prev,
       warranties: [...prev.warranties, item],
@@ -237,136 +224,109 @@ export const InsuranceView: React.FC = () => {
     setWarrantyModalOpen(false);
   };
 
-  const handleDeleteWarranty = async (id: string) => {
-    await updateState((prev) => ({
-      ...prev,
-      warranties: prev.warranties.filter((w) => w.id !== id),
-    }));
-  };
-
   return (
     <div className="space-y-6">
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-lg font-semibold tracking-tight">
-            {t('insurance.title')}
-          </h1>
-          <p className="text-xs text-slate-400">{t('insurance.subtitle')}</p>
-        </div>
+      {/* Compact Action Bar */}
+      <div className="grid grid-cols-2 gap-2">
+        <input
+          ref={pdfInputRef}
+          type="file"
+          accept=".pdf,.txt"
+          onChange={handlePolicyPdfUpload}
+          className="hidden"
+        />
+        <button
+          type="button"
+          onClick={() => pdfInputRef.current?.click()}
+          className={`${secondaryBtnClass} text-xs`}
+        >
+          <FileUp className="h-3.5 w-3.5 text-[#2F6BFF]" />
+          {t('insurance.importPolicyPdf')}
+        </button>
+        <button
+          type="button"
+          onClick={() => setPolicyModalOpen(true)}
+          className={`${primaryBtnClass} text-xs`}
+        >
+          <Plus className="h-3.5 w-3.5" />
+          {t('insurance.addPolicy')}
+        </button>
+      </div>
 
-        <div className="flex flex-wrap gap-2">
-          <input
-            ref={pdfInputRef}
-            type="file"
-            accept=".pdf,.txt"
-            onChange={handlePolicyPdfUpload}
-            className="hidden"
-          />
-          <button
-            type="button"
-            onClick={() => pdfInputRef.current?.click()}
-            className={secondaryBtnClass}
-          >
-            <FileUp className="h-4 w-4 text-[#60A5FA]" />
-            {t('insurance.importPolicyPdf')}
-          </button>
-          <button
-            type="button"
-            onClick={() => setPolicyModalOpen(true)}
-            className={primaryBtnClass}
-          >
-            <Plus className="h-4 w-4" />
-            {t('insurance.addPolicy')}
-          </button>
-        </div>
-      </header>
-
-      {/* Policies list */}
+      {/* Policies */}
       {policies.length === 0 ? (
-        <div className={`${cardClass} text-center py-8 text-xs text-slate-400`}>
+        <p className="py-8 text-center text-xs text-slate-500 border-y border-white/[0.08]">
           {t('insurance.emptyPolicies')}
-        </div>
+        </p>
       ) : (
-        <div className="space-y-4">
+        <div className="space-y-3">
           {policies.map((pol) => {
             const cancelDate =
               pol.endDate && pol.cancellationNoticeDays
                 ? addDaysIso(pol.endDate, -pol.cancellationNoticeDays)
                 : null;
             return (
-              <article key={pol.id} className={`${cardClass} space-y-4`}>
-                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-white/10 pb-3">
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="text-base font-semibold">
-                        {pol.insurerName}
-                      </h2>
-                      <span className="rounded-lg bg-[#2563EB]/20 px-2 py-0.5 text-[11px] font-medium text-blue-300">
+              <article key={pol.id} className={`${cardClass} space-y-3`}>
+                <div className="flex items-start justify-between gap-2 pb-2.5 border-b border-white/[0.08]">
+                  <div className="min-w-0">
+                    <h2 className="font-display text-sm font-semibold truncate">
+                      {pol.insurerName}
+                    </h2>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
+                      <span className="text-slate-300">
                         {t(`insurance.roles.${pol.policyRole}`)}
                       </span>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
                       {pol.policyNumber && (
-                        <span className="font-mono text-slate-300">
-                          {pol.policyNumber}
-                        </span>
+                        <>
+                          <span>·</span>
+                          <span className="font-mono">{pol.policyNumber}</span>
+                        </>
                       )}
-                      <span>
-                        {t('insurance.validity')} :{' '}
-                        {formatDateDisplay(pol.startDate, countryCode)}
-                        {pol.endDate
-                          ? ` → ${formatDateDisplay(pol.endDate, countryCode)}`
-                          : ''}
-                      </span>
                     </div>
                   </div>
 
-                  <div className="flex items-start gap-3">
-                    <div className="text-right">
-                      {pol.annualPremium !== undefined && (
-                        <div className="text-sm font-semibold tabular-nums">
+                  <div className="flex items-start gap-2 shrink-0">
+                    {pol.annualPremium !== undefined && (
+                      <div className="text-right">
+                        <div className="font-display text-sm font-semibold tabular-nums">
                           {formatMoney(
                             pol.annualPremium,
                             pol.currency,
                             countryCode
-                          )}{' '}
-                          <span className="text-[11px] font-normal text-slate-400">
-                            {t('common.perYear')}
-                          </span>
+                          )}
                         </div>
-                      )}
-                      {pol.monthlyPremium !== undefined && (
-                        <div className="text-xs text-slate-400 tabular-nums">
-                          {formatMoney(
-                            pol.monthlyPremium,
-                            pol.currency,
-                            countryCode
-                          )}{' '}
-                          {t('common.perMonth')}
+                        <div className="text-[10px] text-slate-500">
+                          {t('common.perYear')}
                         </div>
-                      )}
-                    </div>
+                      </div>
+                    )}
                     <button
                       type="button"
-                      onClick={() => handleDeletePolicy(pol.id)}
+                      onClick={() =>
+                        updateState((prev) => ({
+                          ...prev,
+                          insurancePolicies: prev.insurancePolicies.filter(
+                            (p) => p.id !== pol.id
+                          ),
+                        }))
+                      }
                       aria-label={t('common.delete')}
-                      className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-500/15 hover:text-rose-300 cursor-pointer"
+                      className="rounded-[4px] p-1 text-slate-500 hover:text-rose-400 cursor-pointer"
                     >
-                      <Trash2 className="h-4 w-4" />
+                      <Trash2 className="h-3.5 w-3.5" />
                     </button>
                   </div>
                 </div>
 
-                {/* Quick contact & ICS notice */}
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap items-center gap-2 text-[11px]">
                   {(pol.claimsPhone || pol.emergencyPhoneLocal) && (
                     <a
                       href={telHref(
                         pol.claimsPhone ?? pol.emergencyPhoneLocal ?? ''
                       )}
-                      className={`${secondaryBtnClass} px-3 py-1.5 text-xs`}
+                      className="inline-flex items-center gap-1.5 rounded-[4px] border border-white/[0.1] bg-[#0E131E] px-2.5 py-1.5 font-medium text-slate-200"
                     >
-                      <Phone className="h-3.5 w-3.5 text-emerald-400" />
+                      <Phone className="h-3 w-3 text-emerald-400" />
                       {pol.claimsPhone ?? pol.emergencyPhoneLocal}
                     </a>
                   )}
@@ -377,62 +337,46 @@ export const InsuranceView: React.FC = () => {
                         downloadIcsReminder({
                           id: `car360-ins-${pol.id}`,
                           title: `${activeVehicle.make} ${activeVehicle.model} — Préavis ${pol.insurerName}`,
-                          description: `Dernier délai de résiliation (${pol.cancellationNoticeDays} j avant le ${pol.endDate}).`,
+                          description: `Délai de résiliation (${pol.cancellationNoticeDays} j avant le ${pol.endDate}).`,
                           startLocal: `${cancelDate}T09:00`,
                           filename: `car360-assurance-${pol.id}.ics`,
                         })
                       }
-                      className={`${secondaryBtnClass} px-3 py-1.5 text-xs`}
+                      className="inline-flex items-center gap-1.5 rounded-[4px] border border-white/[0.1] bg-[#0E131E] px-2.5 py-1.5 text-slate-300 cursor-pointer"
                     >
-                      <CalendarPlus className="h-3.5 w-3.5 text-amber-300" />
-                      {t('insurance.noticeDeadline', {
-                        days: pol.cancellationNoticeDays,
-                      })}{' '}
-                      ({formatDateDisplay(cancelDate, countryCode)})
+                      <CalendarPlus className="h-3 w-3 text-amber-400" />
+                      {formatDateDisplay(cancelDate, countryCode)}
                     </button>
                   )}
                 </div>
 
-                {/* Coverages */}
                 {pol.coverages.length > 0 && (
-                  <div className="space-y-2">
-                    <div className="text-xs font-medium text-slate-400">
-                      {t('insurance.coveragesTitle')}
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      {pol.coverages.map((cov) => (
-                        <div
-                          key={cov.id}
-                          className={`flex items-center justify-between rounded-xl border px-3 py-2 text-xs ${
-                            cov.isCovered
-                              ? 'border-white/10 bg-white/[0.02]'
-                              : 'border-rose-500/20 bg-rose-500/5 text-slate-400 line-through'
-                          }`}
-                        >
-                          <span className="truncate pr-2">{cov.label}</span>
-                          {cov.isCovered && cov.deductibleAmount !== null && (
-                            <span className="shrink-0 font-medium text-amber-300 tabular-nums">
-                              {formatMoney(
-                                cov.deductibleAmount,
-                                pol.currency,
-                                countryCode
-                              )}
-                            </span>
-                          )}
-                        </div>
-                      ))}
-                    </div>
+                  <div className="divide-y divide-white/[0.06] border-t border-white/[0.08] text-xs">
+                    {pol.coverages.map((cov) => (
+                      <div
+                        key={cov.id}
+                        className={`flex items-center justify-between py-2 ${
+                          cov.isCovered ? '' : 'text-slate-500 line-through'
+                        }`}
+                      >
+                        <span className="truncate pr-2">{cov.label}</span>
+                        {cov.isCovered && cov.deductibleAmount !== null && (
+                          <span className="shrink-0 font-mono text-[11px] text-amber-300 tabular-nums">
+                            {formatMoney(
+                              cov.deductibleAmount,
+                              pol.currency,
+                              countryCode
+                            )}
+                          </span>
+                        )}
+                      </div>
+                    ))}
                   </div>
                 )}
 
                 {pol.exclusions.length > 0 && (
-                  <div className="border-l-2 border-rose-500/60 pl-3 text-xs text-slate-400 space-y-1">
-                    <div className="font-medium text-rose-300">
-                      {t('insurance.exclusionsTitle')}
-                    </div>
-                    <div>
-                      {pol.exclusions.map((ex) => ex.label).join(' · ')}
-                    </div>
+                  <div className="border-l-2 border-rose-500/60 pl-2.5 text-[11px] text-slate-400">
+                    {pol.exclusions.map((ex) => ex.label).join(' · ')}
                   </div>
                 )}
               </article>
@@ -441,53 +385,52 @@ export const InsuranceView: React.FC = () => {
         </div>
       )}
 
-      {/* Warranties section */}
-      <section className={`${cardClass} space-y-4`}>
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="h-4 w-4 text-emerald-400" />
-            <h2 className="text-sm font-semibold">
-              {t('insurance.warrantiesTitle')}
-            </h2>
-          </div>
+      {/* Warranties */}
+      <section className="space-y-2.5">
+        <div className="flex items-center justify-between">
+          <h2 className={sectionTitleClass}>
+            {t('insurance.warrantiesTitle')}
+          </h2>
           <button
             type="button"
             onClick={() => setWarrantyModalOpen(true)}
-            className={`${secondaryBtnClass} px-3 py-1.5 text-xs`}
+            className="inline-flex items-center gap-1 text-xs font-medium text-[#60A5FA] cursor-pointer"
           >
             <Plus className="h-3.5 w-3.5" />
-            {t('insurance.addWarranty')}
+            {t('common.add')}
           </button>
         </div>
 
         {warranties.length === 0 ? (
-          <p className="text-xs text-slate-400">
+          <p className="py-4 text-xs text-slate-500 border-y border-white/[0.08]">
             {t('insurance.emptyWarranties')}
           </p>
         ) : (
-          <div className="divide-y divide-white/10">
+          <div className="divide-y divide-white/[0.08] border-y border-white/[0.08]">
             {warranties.map((w) => (
               <div
                 key={w.id}
-                className="flex items-center justify-between gap-3 py-3 text-xs"
+                className="flex items-center justify-between gap-2 py-2.5 text-xs"
               >
                 <div className="min-w-0">
-                  <div className="font-medium text-slate-200">{w.title}</div>
-                  <div className="text-slate-400">
-                    {w.provider} ·{' '}
-                    {t(`insurance.warrantyCategories.${w.category}`)} ·{' '}
-                    {formatDateDisplay(w.startDate, countryCode)} →{' '}
-                    {formatDateDisplay(w.endDate, countryCode)}
-                    {w.maxKm ? ` · max ${w.maxKm} ${t('common.km')}` : ''}
+                  <div className="font-medium truncate">{w.title}</div>
+                  <div className="text-[11px] text-slate-500">
+                    {w.provider} · {formatDateDisplay(w.endDate, countryCode)}
+                    {w.maxKm ? ` · ${w.maxKm} ${t('common.km')}` : ''}
                   </div>
                 </div>
                 <button
                   type="button"
-                  onClick={() => handleDeleteWarranty(w.id)}
+                  onClick={() =>
+                    updateState((prev) => ({
+                      ...prev,
+                      warranties: prev.warranties.filter((x) => x.id !== w.id),
+                    }))
+                  }
                   aria-label={t('common.delete')}
-                  className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-500/15 hover:text-rose-300 cursor-pointer"
+                  className="p-1 text-slate-500 hover:text-rose-400 cursor-pointer"
                 >
-                  <Trash2 className="h-4 w-4" />
+                  <Trash2 className="h-3.5 w-3.5" />
                 </button>
               </div>
             ))}
@@ -495,24 +438,23 @@ export const InsuranceView: React.FC = () => {
         )}
       </section>
 
-      {/* Add Policy Modal */}
+      {/* Add Policy Bottom Sheet */}
       <Modal
         open={policyModalOpen}
         title={t('insurance.addPolicy')}
         onClose={() => setPolicyModalOpen(false)}
-        maxWidthClass="max-w-2xl"
       >
-        <form onSubmit={handleAddPolicy} className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <Field label={`${t('insurance.form.insurerName')} *`}>
-              <input
-                type="text"
-                required
-                value={insurerName}
-                onChange={(e) => setInsurerName(e.target.value)}
-                className={inputClass}
-              />
-            </Field>
+        <form onSubmit={handleAddPolicy} className="space-y-3.5">
+          <Field label={`${t('insurance.form.insurerName')} *`}>
+            <input
+              type="text"
+              required
+              value={insurerName}
+              onChange={(e) => setInsurerName(e.target.value)}
+              className={inputClass}
+            />
+          </Field>
+          <div className="grid grid-cols-2 gap-2.5">
             <Field label={t('insurance.form.role')}>
               <select
                 value={policyRole}
@@ -536,6 +478,8 @@ export const InsuranceView: React.FC = () => {
                 className={inputClass}
               />
             </Field>
+          </div>
+          <div className="grid grid-cols-2 gap-2.5">
             <Field label={`${t('insurance.form.annualPremium')} (${currency})`}>
               <input
                 type="number"
@@ -545,6 +489,16 @@ export const InsuranceView: React.FC = () => {
                 className={inputClass}
               />
             </Field>
+            <Field label={t('insurance.form.claimsPhone')}>
+              <input
+                type="tel"
+                value={claimsPhone}
+                onChange={(e) => setClaimsPhone(e.target.value)}
+                className={inputClass}
+              />
+            </Field>
+          </div>
+          <div className="grid grid-cols-2 gap-2.5">
             <Field label={t('insurance.form.startDate')}>
               <input
                 type="date"
@@ -562,35 +516,27 @@ export const InsuranceView: React.FC = () => {
                 className={inputClass}
               />
             </Field>
-            <Field label={t('insurance.form.claimsPhone')}>
-              <input
-                type="tel"
-                value={claimsPhone}
-                onChange={(e) => setClaimsPhone(e.target.value)}
-                className={inputClass}
-              />
-            </Field>
-            <Field label={t('insurance.form.noticeDays')}>
-              <input
-                type="number"
-                value={noticeDays}
-                onChange={(e) => setNoticeDays(e.target.value)}
-                className={inputClass}
-              />
-            </Field>
           </div>
+          <Field label={t('insurance.form.noticeDays')}>
+            <input
+              type="number"
+              value={noticeDays}
+              onChange={(e) => setNoticeDays(e.target.value)}
+              className={inputClass}
+            />
+          </Field>
 
-          <div className="space-y-2">
-            <div className="text-xs font-medium text-slate-300">
+          <div className="space-y-1.5 pt-1">
+            <div className={sectionTitleClass}>
               {t('insurance.form.quickCoverages')}
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div className="divide-y divide-white/[0.07] border-y border-white/[0.08]">
               {QUICK_COVERAGE_OPTIONS.map((opt) => {
                 const entry = selectedCovs[opt.category];
                 return (
                   <div
                     key={opt.category}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2 text-xs"
+                    className="flex items-center justify-between gap-2 py-2 text-xs"
                   >
                     <label className="flex items-center gap-2 cursor-pointer">
                       <input
@@ -625,7 +571,7 @@ export const InsuranceView: React.FC = () => {
                             },
                           }))
                         }
-                        className="w-20 rounded-lg border border-white/15 bg-black/30 px-2 py-1 text-right text-xs"
+                        className="w-20 rounded-[4px] border border-white/[0.12] bg-[#0E131E] px-2 py-1 text-right text-xs"
                       />
                     )}
                   </div>
@@ -634,7 +580,7 @@ export const InsuranceView: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex justify-end gap-2">
+          <div className="grid grid-cols-2 gap-2.5 pt-2">
             <button
               type="button"
               onClick={() => setPolicyModalOpen(false)}
@@ -649,13 +595,13 @@ export const InsuranceView: React.FC = () => {
         </form>
       </Modal>
 
-      {/* Add Warranty Modal */}
+      {/* Add Warranty Bottom Sheet */}
       <Modal
         open={warrantyModalOpen}
         title={t('insurance.addWarranty')}
         onClose={() => setWarrantyModalOpen(false)}
       >
-        <form onSubmit={handleAddWarranty} className="space-y-4">
+        <form onSubmit={handleAddWarranty} className="space-y-3.5">
           <Field label={`${t('insurance.form.warrantyTitle')} *`}>
             <input
               type="text"
@@ -674,7 +620,7 @@ export const InsuranceView: React.FC = () => {
               className={inputClass}
             />
           </Field>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-2.5">
             <Field label={t('insurance.form.startDate')}>
               <input
                 type="date"
@@ -694,7 +640,7 @@ export const InsuranceView: React.FC = () => {
               />
             </Field>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-2.5">
             <Field label={t('maintenance.form.category')}>
               <select
                 value={warCategory}
@@ -722,7 +668,7 @@ export const InsuranceView: React.FC = () => {
               />
             </Field>
           </div>
-          <div className="flex justify-end gap-2">
+          <div className="grid grid-cols-2 gap-2.5 pt-2">
             <button
               type="button"
               onClick={() => setWarrantyModalOpen(false)}

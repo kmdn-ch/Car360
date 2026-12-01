@@ -1,12 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import {
   CalendarPlus,
-  CheckCircle2,
+  Check,
   Disc,
-  Package,
   Plus,
   Trash2,
-  Wrench,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useGarage } from '../../app/GarageProvider';
@@ -58,14 +56,12 @@ export const MaintenanceView: React.FC = () => {
 
   const [subTab, setSubTab] = useState<SubTab>('log');
 
-  // Modals
   const [entryModalOpen, setEntryModalOpen] = useState(false);
   const [schedModalOpen, setSchedModalOpen] = useState(false);
   const [tireSetModalOpen, setTireSetModalOpen] = useState(false);
   const [swapModalOpen, setSwapModalOpen] = useState(false);
   const [accModalOpen, setAccModalOpen] = useState(false);
 
-  // Entry form
   const [eDate, setEDate] = useState(todayIsoDate());
   const [eKm, setEKm] = useState('');
   const [eCat, setECat] = useState<MaintenanceCategory>('oil');
@@ -74,13 +70,11 @@ export const MaintenanceView: React.FC = () => {
   const [eBy, setEBy] = useState('');
   const [eDetails, setEDetails] = useState('');
 
-  // Schedule form
   const [sTitle, setSTitle] = useState('');
   const [sCat, setSCat] = useState<MaintenanceCategory>('service');
   const [sDueDate, setSDueDate] = useState('');
   const [sDueKm, setSDueKm] = useState('');
 
-  // Tire set form
   const [tName, setTName] = useState('');
   const [tSeason, setTSeason] = useState<TireSeason>('winter');
   const [tBrand, setTBrand] = useState('');
@@ -88,13 +82,11 @@ export const MaintenanceView: React.FC = () => {
   const [tTread, setTTread] = useState('');
   const [tStorage, setTStorage] = useState('');
 
-  // Tire swap form
   const [swapToSetId, setSwapToSetId] = useState('');
   const [swapKm, setSwapKm] = useState('');
   const [swapDoneBy, setSwapDoneBy] = useState<'self' | 'garage'>('self');
   const [swapCost, setSwapCost] = useState('0');
 
-  // Accessory form
   const [aName, setAName] = useState('');
   const [aStatus, setAStatus] = useState<AccessoryStatus>('installed');
   const [aCost, setACost] = useState('');
@@ -313,24 +305,17 @@ export const MaintenanceView: React.FC = () => {
 
   return (
     <div className="space-y-5">
-      <header className="space-y-1">
-        <h1 className="text-lg font-semibold tracking-tight">
-          {t('maintenance.title')}
-        </h1>
-        <p className="text-xs text-slate-400">{t('maintenance.subtitle')}</p>
-      </header>
-
-      {/* Sub-tabs */}
-      <div className="flex flex-wrap gap-2">
-        {(['log', 'schedules', 'tires', 'accessories'] as SubTab[]).map((st) => (
+      {/* Crisp 4-way Segmented Bar */}
+      <div className="grid grid-cols-4 rounded-[6px] border border-white/[0.1] bg-[#0C1018] p-0.5">
+        {(['log', 'tires', 'schedules', 'accessories'] as SubTab[]).map((st) => (
           <button
             key={st}
             type="button"
             onClick={() => setSubTab(st)}
-            className={`rounded-xl px-3.5 py-2 text-xs font-medium transition-colors cursor-pointer ${
+            className={`h-8 rounded-[4px] text-[11px] font-medium transition-colors cursor-pointer ${
               subTab === st
-                ? 'bg-[#2563EB] text-white'
-                : 'border border-white/10 bg-white/[0.03] text-slate-300 hover:bg-white/[0.07]'
+                ? 'bg-white text-[#05070B]'
+                : 'text-slate-400 hover:text-slate-200'
             }`}
           >
             {t(`maintenance.tabs.${st}`)}
@@ -338,15 +323,15 @@ export const MaintenanceView: React.FC = () => {
         ))}
       </div>
 
-      {/* Sub-tab 1: Expense Log */}
+      {/* Log */}
       {subTab === 'log' && (
-        <section className={`${cardClass} space-y-4`}>
-          <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-4">
+          <div className="flex items-center justify-between gap-3">
             <div>
-              <div className="text-xs text-slate-400">
+              <div className="text-[11px] text-slate-500">
                 {t('maintenance.totalSpent')}
               </div>
-              <div className="text-lg font-semibold tabular-nums">
+              <div className="font-display text-lg font-semibold tabular-nums">
                 {formatMoney(totalSpent, currency, countryCode)}
               </div>
             </div>
@@ -356,48 +341,37 @@ export const MaintenanceView: React.FC = () => {
                 setEKm(String(activeVehicle.currentMileageKm));
                 setEntryModalOpen(true);
               }}
-              className={primaryBtnClass}
+              className={`${primaryBtnClass} text-xs`}
             >
-              <Plus className="h-4 w-4" />
+              <Plus className="h-3.5 w-3.5" />
               {t('maintenance.addEntry')}
             </button>
           </div>
 
           {entries.length === 0 ? (
-            <p className="py-6 text-center text-xs text-slate-400">
+            <p className="py-8 text-center text-xs text-slate-500 border-y border-white/[0.08]">
               {t('maintenance.emptyLog')}
             </p>
           ) : (
-            <div className="divide-y divide-white/10">
+            <div className="divide-y divide-white/[0.08] border-y border-white/[0.08]">
               {entries.map((entry) => (
                 <div
                   key={entry.id}
                   className="flex items-start justify-between gap-3 py-3 text-xs"
                 >
-                  <div className="space-y-0.5 min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Wrench className="h-3.5 w-3.5 text-[#60A5FA]" />
-                      <span className="font-semibold text-slate-100">
-                        {entry.title}
-                      </span>
-                      <span className="rounded-md bg-white/10 px-1.5 py-0.5 text-[10px] text-slate-300">
-                        {t(`maintenance.categories.${entry.category}`)}
-                      </span>
+                  <div className="min-w-0">
+                    <div className="font-medium text-slate-100 truncate">
+                      {entry.title}
                     </div>
-                    <div className="text-slate-400">
+                    <div className="mt-0.5 text-[11px] text-slate-500">
                       {formatDateDisplay(entry.date, countryCode)} ·{' '}
                       {formatNumber(entry.odometerKm, countryCode)}{' '}
-                      {t('common.km')}
-                      {entry.performedBy ? ` · ${entry.performedBy}` : ''}
+                      {t('common.km')} ·{' '}
+                      {t(`maintenance.categories.${entry.category}`)}
                     </div>
-                    {entry.details && (
-                      <p className="text-slate-400 whitespace-pre-line">
-                        {entry.details}
-                      </p>
-                    )}
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
-                    <span className="font-semibold tabular-nums">
+                    <span className="font-display font-semibold tabular-nums">
                       {formatMoney(entry.cost, entry.currency, countryCode)}
                     </span>
                     <button
@@ -411,7 +385,7 @@ export const MaintenanceView: React.FC = () => {
                         }))
                       }
                       aria-label={t('common.delete')}
-                      className="rounded-lg p-1 text-slate-400 hover:bg-rose-500/15 hover:text-rose-300 cursor-pointer"
+                      className="p-1 text-slate-500 hover:text-rose-400 cursor-pointer"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -420,36 +394,136 @@ export const MaintenanceView: React.FC = () => {
               ))}
             </div>
           )}
-        </section>
+        </div>
       )}
 
-      {/* Sub-tab 2: Schedules */}
-      {subTab === 'schedules' && (
-        <section className={`${cardClass} space-y-4`}>
-          <div className="flex justify-end">
+      {/* Tires */}
+      {subTab === 'tires' && (
+        <div className="space-y-4">
+          <div className="flex gap-2">
             <button
               type="button"
-              onClick={() => setSchedModalOpen(true)}
-              className={primaryBtnClass}
+              onClick={() => setTireSetModalOpen(true)}
+              className={`${primaryBtnClass} flex-1 text-xs`}
             >
-              <Plus className="h-4 w-4" />
-              {t('maintenance.addSchedule')}
+              <Plus className="h-3.5 w-3.5" />
+              {t('maintenance.addTireSet')}
             </button>
+            {tireSets.length >= 2 && (
+              <button
+                type="button"
+                onClick={() => {
+                  const other = tireSets.find((s) => !s.isMounted);
+                  setSwapToSetId(other?.id ?? tireSets[0]?.id ?? '');
+                  setSwapKm(String(activeVehicle.currentMileageKm));
+                  setSwapModalOpen(true);
+                }}
+                className={`${secondaryBtnClass} text-xs`}
+              >
+                <Disc className="h-3.5 w-3.5 text-emerald-400" />
+                {t('maintenance.logTireChange')}
+              </button>
+            )}
           </div>
+
+          {tireSets.length === 0 ? (
+            <p className="py-8 text-center text-xs text-slate-500 border-y border-white/[0.08]">
+              {t('maintenance.emptyTires')}
+            </p>
+          ) : (
+            <div className="space-y-2.5">
+              {tireSets.map((set) => (
+                <div
+                  key={set.id}
+                  className={`${cardClass} ${
+                    set.isMounted ? 'border-l-[3px] border-l-emerald-500' : ''
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-display text-sm font-semibold">
+                      {set.name}
+                    </span>
+                    {set.isMounted && (
+                      <span className="rounded-[4px] bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-300">
+                        {t('maintenance.mountedBadge')}
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-1 text-xs text-slate-400">
+                    {t(`maintenance.seasons.${set.season}`)}
+                    {set.tireBrand ? ` · ${set.tireBrand}` : ''}
+                    {set.sizeFront ? ` · ${set.sizeFront}` : ''}
+                    {set.treadDepthMm !== undefined
+                      ? ` · ${set.treadDepthMm} mm`
+                      : ''}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {tireChanges.length > 0 && (
+            <div className="divide-y divide-white/[0.08] border-y border-white/[0.08]">
+              {tireChanges.map((tc) => (
+                <div
+                  key={tc.id}
+                  className="flex items-center justify-between py-2.5 text-xs"
+                >
+                  <span className="text-slate-300 tabular-nums">
+                    {formatDateDisplay(tc.dateTime.slice(0, 10), countryCode)} ·{' '}
+                    {formatNumber(tc.odometerKm, countryCode)} {t('common.km')}
+                  </span>
+                  {!tc.retorqueDone && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateState((prev) => ({
+                          ...prev,
+                          tireChanges: prev.tireChanges.map((item) =>
+                            item.id === tc.id
+                              ? { ...item, retorqueDone: true }
+                              : item
+                          ),
+                        }))
+                      }
+                      className="rounded-[4px] bg-amber-500/15 px-2 py-1 text-[11px] font-medium text-amber-300 cursor-pointer"
+                    >
+                      {t('maintenance.markRetorqueDone')}
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Schedules */}
+      {subTab === 'schedules' && (
+        <div className="space-y-4">
+          <button
+            type="button"
+            onClick={() => setSchedModalOpen(true)}
+            className={`${primaryBtnClass} w-full text-xs`}
+          >
+            <Plus className="h-3.5 w-3.5" />
+            {t('maintenance.addSchedule')}
+          </button>
+
           {schedules.length === 0 ? (
-            <p className="py-6 text-center text-xs text-slate-400">
+            <p className="py-8 text-center text-xs text-slate-500 border-y border-white/[0.08]">
               {t('maintenance.emptySchedules')}
             </p>
           ) : (
-            <div className="divide-y divide-white/10">
+            <div className="divide-y divide-white/[0.08] border-y border-white/[0.08]">
               {schedules.map((s) => (
                 <div
                   key={s.id}
-                  className="flex flex-wrap items-center justify-between gap-2 py-3 text-xs"
+                  className="flex items-center justify-between gap-2 py-3 text-xs"
                 >
                   <div className={s.completedAt ? 'line-through text-slate-500' : ''}>
                     <div className="font-medium">{s.title}</div>
-                    <div className="text-slate-400">
+                    <div className="text-[11px] text-slate-500">
                       {s.dueDate
                         ? formatDateDisplay(s.dueDate, countryCode)
                         : ''}
@@ -458,7 +532,7 @@ export const MaintenanceView: React.FC = () => {
                         : ''}
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1.5">
                     {s.dueDate && !s.completedAt && (
                       <button
                         type="button"
@@ -471,7 +545,8 @@ export const MaintenanceView: React.FC = () => {
                             filename: `car360-echeance-${s.id}.ics`,
                           })
                         }
-                        className={`${secondaryBtnClass} px-2.5 py-1.5 text-xs`}
+                        aria-label={t('common.exportIcs')}
+                        className="rounded-[4px] border border-white/[0.1] p-1.5 text-slate-300 cursor-pointer"
                       >
                         <CalendarPlus className="h-3.5 w-3.5" />
                       </button>
@@ -490,10 +565,10 @@ export const MaintenanceView: React.FC = () => {
                             ),
                           }))
                         }
-                        className={`${secondaryBtnClass} px-2.5 py-1.5 text-xs`}
+                        aria-label={t('maintenance.markDone')}
+                        className="rounded-[4px] border border-white/[0.1] p-1.5 text-emerald-400 cursor-pointer"
                       >
-                        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
-                        {t('maintenance.markDone')}
+                        <Check className="h-3.5 w-3.5" />
                       </button>
                     )}
                   </div>
@@ -501,148 +576,39 @@ export const MaintenanceView: React.FC = () => {
               ))}
             </div>
           )}
-        </section>
+        </div>
       )}
 
-      {/* Sub-tab 3: Tires */}
-      {subTab === 'tires' && (
-        <section className={`${cardClass} space-y-4`}>
-          <div className="flex flex-wrap justify-end gap-2">
-            {tireSets.length >= 2 && (
-              <button
-                type="button"
-                onClick={() => {
-                  const other = tireSets.find((s) => !s.isMounted);
-                  setSwapToSetId(other?.id ?? tireSets[0]?.id ?? '');
-                  setSwapKm(String(activeVehicle.currentMileageKm));
-                  setSwapModalOpen(true);
-                }}
-                className={secondaryBtnClass}
-              >
-                <Disc className="h-4 w-4 text-emerald-400" />
-                {t('maintenance.logTireChange')}
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setTireSetModalOpen(true)}
-              className={primaryBtnClass}
-            >
-              <Plus className="h-4 w-4" />
-              {t('maintenance.addTireSet')}
-            </button>
-          </div>
-
-          {tireSets.length === 0 ? (
-            <p className="py-6 text-center text-xs text-slate-400">
-              {t('maintenance.emptyTires')}
-            </p>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {tireSets.map((set) => (
-                <div
-                  key={set.id}
-                  className={`rounded-xl border p-3.5 text-xs space-y-1.5 ${
-                    set.isMounted
-                      ? 'border-emerald-500/40 bg-emerald-500/10'
-                      : 'border-white/10 bg-white/[0.02]'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-sm">{set.name}</span>
-                    {set.isMounted && (
-                      <span className="rounded-md bg-emerald-500/20 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
-                        {t('maintenance.mountedBadge')}
-                      </span>
-                    )}
-                  </div>
-                  <div className="text-slate-300">
-                    {t(`maintenance.seasons.${set.season}`)}
-                    {set.tireBrand ? ` · ${set.tireBrand}` : ''}
-                    {set.sizeFront ? ` · ${set.sizeFront}` : ''}
-                  </div>
-                  <div className="text-slate-400">
-                    {set.treadDepthMm !== undefined
-                      ? `${set.treadDepthMm} mm`
-                      : ''}
-                    {set.storageLocation ? ` · ${set.storageLocation}` : ''}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {tireChanges.length > 0 && (
-            <div className="pt-3 border-t border-white/10 space-y-2">
-              {tireChanges.map((tc) => (
-                <div
-                  key={tc.id}
-                  className="flex items-center justify-between text-xs rounded-xl bg-white/[0.02] px-3 py-2"
-                >
-                  <span>
-                    {formatDateDisplay(tc.dateTime.slice(0, 10), countryCode)} ·{' '}
-                    {formatNumber(tc.odometerKm, countryCode)} {t('common.km')}
-                  </span>
-                  {!tc.retorqueDone && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        updateState((prev) => ({
-                          ...prev,
-                          tireChanges: prev.tireChanges.map((item) =>
-                            item.id === tc.id
-                              ? { ...item, retorqueDone: true }
-                              : item
-                          ),
-                        }))
-                      }
-                      className="rounded-lg bg-amber-500/20 px-2.5 py-1 text-[11px] font-medium text-amber-300 hover:bg-amber-500/30 cursor-pointer"
-                    >
-                      {t('maintenance.markRetorqueDone')}
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-      )}
-
-      {/* Sub-tab 4: Accessories */}
+      {/* Accessories */}
       {subTab === 'accessories' && (
-        <section className={`${cardClass} space-y-4`}>
-          <div className="flex justify-end">
-            <button
-              type="button"
-              onClick={() => setAccModalOpen(true)}
-              className={primaryBtnClass}
-            >
-              <Plus className="h-4 w-4" />
-              {t('maintenance.addAccessory')}
-            </button>
-          </div>
+        <div className="space-y-4">
+          <button
+            type="button"
+            onClick={() => setAccModalOpen(true)}
+            className={`${primaryBtnClass} w-full text-xs`}
+          >
+            <Plus className="h-3.5 w-3.5" />
+            {t('maintenance.addAccessory')}
+          </button>
 
           {accessories.length === 0 ? (
-            <p className="py-6 text-center text-xs text-slate-400">
+            <p className="py-8 text-center text-xs text-slate-500 border-y border-white/[0.08]">
               {t('maintenance.emptyAccessories')}
             </p>
           ) : (
-            <div className="divide-y divide-white/10">
+            <div className="divide-y divide-white/[0.08] border-y border-white/[0.08]">
               {accessories.map((acc) => (
                 <div
                   key={acc.id}
-                  className="flex items-center justify-between gap-3 py-3 text-xs"
+                  className="flex items-center justify-between gap-2 py-3 text-xs"
                 >
-                  <div className="flex items-center gap-2">
-                    <Package className="h-4 w-4 text-[#60A5FA]" />
-                    <div>
-                      <div className="font-medium">{acc.name}</div>
-                      <div className="text-slate-400">
-                        {t(`maintenance.accessoryStatus.${acc.status}`)}
-                        {acc.cost !== undefined
-                          ? ` · ${formatMoney(acc.cost, acc.currency ?? currency, countryCode)}`
-                          : ''}
-                      </div>
+                  <div>
+                    <div className="font-medium">{acc.name}</div>
+                    <div className="text-[11px] text-slate-500">
+                      {t(`maintenance.accessoryStatus.${acc.status}`)}
+                      {acc.cost !== undefined
+                        ? ` · ${formatMoney(acc.cost, acc.currency ?? currency, countryCode)}`
+                        : ''}
                     </div>
                   </div>
                   <button
@@ -656,7 +622,7 @@ export const MaintenanceView: React.FC = () => {
                       }))
                     }
                     aria-label={t('common.delete')}
-                    className="rounded-lg p-1 text-slate-400 hover:bg-rose-500/15 hover:text-rose-300 cursor-pointer"
+                    className="p-1 text-slate-500 hover:text-rose-400 cursor-pointer"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
@@ -664,17 +630,17 @@ export const MaintenanceView: React.FC = () => {
               ))}
             </div>
           )}
-        </section>
+        </div>
       )}
 
-      {/* Modals */}
+      {/* Bottom Sheets */}
       <Modal
         open={entryModalOpen}
         title={t('maintenance.addEntry')}
         onClose={() => setEntryModalOpen(false)}
       >
-        <form onSubmit={handleAddEntry} className="space-y-3.5">
-          <div className="grid grid-cols-2 gap-3">
+        <form onSubmit={handleAddEntry} className="space-y-3">
+          <div className="grid grid-cols-2 gap-2.5">
             <Field label={t('maintenance.form.date')}>
               <input
                 type="date"
@@ -711,13 +677,12 @@ export const MaintenanceView: React.FC = () => {
             <input
               type="text"
               required
-              placeholder="ex. Appoint huile 1L, Service 60'000 km..."
               value={eTitle}
               onChange={(e) => setETitle(e.target.value)}
               className={inputClass}
             />
           </Field>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-2.5">
             <Field label={`${t('maintenance.form.cost')} (${currency})`}>
               <input
                 type="number"
@@ -745,7 +710,7 @@ export const MaintenanceView: React.FC = () => {
               className={inputClass}
             />
           </Field>
-          <div className="flex justify-end gap-2">
+          <div className="grid grid-cols-2 gap-2.5 pt-2">
             <button
               type="button"
               onClick={() => setEntryModalOpen(false)}
@@ -765,7 +730,7 @@ export const MaintenanceView: React.FC = () => {
         title={t('maintenance.addSchedule')}
         onClose={() => setSchedModalOpen(false)}
       >
-        <form onSubmit={handleAddSchedule} className="space-y-3.5">
+        <form onSubmit={handleAddSchedule} className="space-y-3">
           <Field label={`${t('maintenance.form.title')} *`}>
             <input
               type="text"
@@ -788,7 +753,7 @@ export const MaintenanceView: React.FC = () => {
               ))}
             </select>
           </Field>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-2.5">
             <Field label={t('maintenance.form.dueDate')}>
               <input
                 type="date"
@@ -807,7 +772,7 @@ export const MaintenanceView: React.FC = () => {
               />
             </Field>
           </div>
-          <div className="flex justify-end gap-2">
+          <div className="grid grid-cols-2 gap-2.5 pt-2">
             <button
               type="button"
               onClick={() => setSchedModalOpen(false)}
@@ -827,7 +792,7 @@ export const MaintenanceView: React.FC = () => {
         title={t('maintenance.addTireSet')}
         onClose={() => setTireSetModalOpen(false)}
       >
-        <form onSubmit={handleAddTireSet} className="space-y-3.5">
+        <form onSubmit={handleAddTireSet} className="space-y-3">
           <Field label={`${t('maintenance.form.setName')} *`}>
             <input
               type="text"
@@ -837,7 +802,7 @@ export const MaintenanceView: React.FC = () => {
               className={inputClass}
             />
           </Field>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-2.5">
             <Field label={t('maintenance.form.season')}>
               <select
                 value={tSeason}
@@ -861,7 +826,7 @@ export const MaintenanceView: React.FC = () => {
               />
             </Field>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-2.5">
             <Field label={t('maintenance.form.tireBrand')}>
               <input
                 type="text"
@@ -873,7 +838,6 @@ export const MaintenanceView: React.FC = () => {
             <Field label={t('maintenance.form.sizeFront')}>
               <input
                 type="text"
-                placeholder="ex. 235/55 R19"
                 value={tSize}
                 onChange={(e) => setTSize(e.target.value)}
                 className={inputClass}
@@ -888,7 +852,7 @@ export const MaintenanceView: React.FC = () => {
               className={inputClass}
             />
           </Field>
-          <div className="flex justify-end gap-2">
+          <div className="grid grid-cols-2 gap-2.5 pt-2">
             <button
               type="button"
               onClick={() => setTireSetModalOpen(false)}
@@ -908,7 +872,7 @@ export const MaintenanceView: React.FC = () => {
         title={t('maintenance.logTireChange')}
         onClose={() => setSwapModalOpen(false)}
       >
-        <form onSubmit={handleLogTireSwap} className="space-y-3.5">
+        <form onSubmit={handleLogTireSwap} className="space-y-3">
           <Field label={t('maintenance.form.setName')}>
             <select
               value={swapToSetId}
@@ -922,7 +886,7 @@ export const MaintenanceView: React.FC = () => {
               ))}
             </select>
           </Field>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-2.5">
             <Field label={t('maintenance.form.odometerKm')}>
               <input
                 type="number"
@@ -953,7 +917,7 @@ export const MaintenanceView: React.FC = () => {
               <option value="garage">{t('maintenance.form.doneByGarage')}</option>
             </select>
           </Field>
-          <div className="flex justify-end gap-2">
+          <div className="grid grid-cols-2 gap-2.5 pt-2">
             <button
               type="button"
               onClick={() => setSwapModalOpen(false)}
@@ -973,7 +937,7 @@ export const MaintenanceView: React.FC = () => {
         title={t('maintenance.addAccessory')}
         onClose={() => setAccModalOpen(false)}
       >
-        <form onSubmit={handleAddAccessory} className="space-y-3.5">
+        <form onSubmit={handleAddAccessory} className="space-y-3">
           <Field label={`${t('maintenance.form.accessoryName')} *`}>
             <input
               type="text"
@@ -983,7 +947,7 @@ export const MaintenanceView: React.FC = () => {
               className={inputClass}
             />
           </Field>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-2.5">
             <Field label={t('maintenance.form.status')}>
               <select
                 value={aStatus}
@@ -1009,7 +973,7 @@ export const MaintenanceView: React.FC = () => {
               />
             </Field>
           </div>
-          <div className="flex justify-end gap-2">
+          <div className="grid grid-cols-2 gap-2.5 pt-2">
             <button
               type="button"
               onClick={() => setAccModalOpen(false)}

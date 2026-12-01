@@ -15,8 +15,8 @@ export default defineConfig({
         short_name: 'Car360',
         description:
           'Gestion quotidienne, hors-ligne et confidentielle de vos véhicules.',
-        theme_color: '#0B0F17',
-        background_color: '#0B0F17',
+        theme_color: '#05070B',
+        background_color: '#05070B',
         display: 'standalone',
         orientation: 'portrait',
         lang: 'fr',
