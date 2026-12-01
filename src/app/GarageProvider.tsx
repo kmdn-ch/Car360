@@ -4,24 +4,62 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import {
   createEmptyGarageState,
+  type DocumentKind,
   type GarageState,
+  type Vehicle,
 } from '../domain/schemas';
+import {
+  applyValidatedExtractionToGarage,
+  type AnyExtractionEnvelope,
+} from '../intelligence';
 import {
   EncryptedDocumentVault,
   EncryptedIndexedDbStorage,
 } from '../storage';
+import {
+  ingestAndAnalyzeFile,
+  type IngestedDocumentResult,
+} from '../features/vault/documentIngestion';
 
 export type StorageStatus = 'loading' | 'ready' | 'error';
 
+export type AppTabId =
+  | 'dashboard'
+  | 'incident'
+  | 'insurance'
+  | 'financing'
+  | 'maintenance'
+  | 'documents'
+  | 'settings';
+
+export interface PendingReviewState {
+  vehicleId: string;
+  filename: string;
+  result: IngestedDocumentResult;
+}
+
 export interface GarageContextValue {
   state: GarageState;
+  activeVehicle: Vehicle | null;
   status: StorageStatus;
   errorMessage: string | null;
+  activeTab: AppTabId;
+  setActiveTab: (tab: AppTabId) => void;
   vault: EncryptedDocumentVault;
+  toast: string | null;
+  showToast: (message: string) => void;
+  pendingReview: PendingReviewState | null;
+  ingestDocumentForActiveVehicle: (
+    file: File,
+    hintKind?: DocumentKind
+  ) => Promise<IngestedDocumentResult | null>;
+  confirmPendingExtraction: (editedEnvelope: AnyExtractionEnvelope) => Promise<void>;
+  dismissPendingExtraction: () => void;
   updateState: (updater: (prev: GarageState) => GarageState) => Promise<void>;
   replaceState: (next: GarageState) => Promise<void>;
   purgeAll: () => Promise<void>;
@@ -38,8 +76,20 @@ export const GarageProvider: React.FC<{ children: React.ReactNode }> = ({
   const [state, setState] = useState<GarageState>(() =>
     createEmptyGarageState()
   );
+  const stateRef = useRef<GarageState>(state);
   const [status, setStatus] = useState<StorageStatus>('loading');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<AppTabId>('dashboard');
+  const [toast, setToast] = useState<string | null>(null);
+  const [pendingReview, setPendingReview] =
+    useState<PendingReviewState | null>(null);
+
+  const showToast = useCallback((message: string) => {
+    setToast(message);
+    window.setTimeout(() => {
+      setToast((curr) => (curr === message ? null : curr));
+    }, 3200);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -47,6 +97,7 @@ export const GarageProvider: React.FC<{ children: React.ReactNode }> = ({
       try {
         const loaded = await storage.loadGarageState();
         if (!active) return;
+        stateRef.current = loaded;
         setState(loaded);
         setStatus('ready');
       } catch (err) {
@@ -66,6 +117,7 @@ export const GarageProvider: React.FC<{ children: React.ReactNode }> = ({
   const replaceState = useCallback(
     async (next: GarageState) => {
       await storage.saveGarageState(next);
+      stateRef.current = next;
       setState(next);
     },
     [storage]
@@ -73,34 +125,126 @@ export const GarageProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const updateState = useCallback(
     async (updater: (prev: GarageState) => GarageState) => {
-      let computed: GarageState | null = null;
-      setState((prev) => {
-        computed = updater(prev);
-        return computed;
-      });
-      if (computed) {
-        await storage.saveGarageState(computed);
-      }
+      const next = updater(stateRef.current);
+      await storage.saveGarageState(next);
+      stateRef.current = next;
+      setState(next);
     },
     [storage]
   );
 
   const purgeAll = useCallback(async () => {
     await storage.purgeAllData();
-    setState(createEmptyGarageState());
+    const fresh = createEmptyGarageState();
+    stateRef.current = fresh;
+    setState(fresh);
+    setPendingReview(null);
+    setActiveTab('dashboard');
   }, [storage]);
+
+  const activeVehicle = useMemo(() => {
+    if (state.vehicles.length === 0) return null;
+    if (state.settings.activeVehicleId) {
+      const found = state.vehicles.find(
+        (v) => v.id === state.settings.activeVehicleId
+      );
+      if (found) return found;
+    }
+    return state.vehicles[0] ?? null;
+  }, [state.vehicles, state.settings.activeVehicleId]);
+
+  const ingestDocumentForActiveVehicle = useCallback(
+    async (
+      file: File,
+      hintKind?: DocumentKind
+    ): Promise<IngestedDocumentResult | null> => {
+      const vehicleId =
+        stateRef.current.settings.activeVehicleId ??
+        stateRef.current.vehicles[0]?.id;
+      if (!vehicleId) return null;
+
+      const result = await ingestAndAnalyzeFile({
+        file,
+        vehicleId,
+        vault,
+        hintKind,
+      });
+
+      await updateState((prev) => ({
+        ...prev,
+        vaultDocuments: [result.meta, ...prev.vaultDocuments],
+      }));
+
+      if (result.envelope) {
+        setPendingReview({
+          vehicleId,
+          filename: file.name,
+          result,
+        });
+      }
+
+      return result;
+    },
+    [vault, updateState]
+  );
+
+  const confirmPendingExtraction = useCallback(
+    async (editedEnvelope: AnyExtractionEnvelope) => {
+      if (!pendingReview) return;
+      const { vehicleId } = pendingReview;
+      await updateState(
+        (prev) =>
+          applyValidatedExtractionToGarage({
+            state: prev,
+            vehicleId,
+            envelope: editedEnvelope,
+          }).nextState
+      );
+      setPendingReview(null);
+    },
+    [pendingReview, updateState]
+  );
+
+  const dismissPendingExtraction = useCallback(() => {
+    setPendingReview(null);
+  }, []);
 
   const value = useMemo<GarageContextValue>(
     () => ({
       state,
+      activeVehicle,
       status,
       errorMessage,
+      activeTab,
+      setActiveTab,
       vault,
+      toast,
+      showToast,
+      pendingReview,
+      ingestDocumentForActiveVehicle,
+      confirmPendingExtraction,
+      dismissPendingExtraction,
       updateState,
       replaceState,
       purgeAll,
     }),
-    [state, status, errorMessage, vault, updateState, replaceState, purgeAll]
+    [
+      state,
+      activeVehicle,
+      status,
+      errorMessage,
+      activeTab,
+      vault,
+      toast,
+      showToast,
+      pendingReview,
+      ingestDocumentForActiveVehicle,
+      confirmPendingExtraction,
+      dismissPendingExtraction,
+      updateState,
+      replaceState,
+      purgeAll,
+    ]
   );
 
   return (

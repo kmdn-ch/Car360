@@ -1,85 +1,98 @@
 import React from 'react';
-import { Lock, ShieldCheck, Car } from 'lucide-react';
+import { Lock } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { getCountryProfile } from '../domain/presets/countries';
+import { DashboardView } from '../features/dashboard/DashboardView';
+import { FinancingView } from '../features/financing/FinancingView';
+import { IncidentGuideView } from '../features/incident-guide/IncidentGuideView';
+import { InsuranceView } from '../features/insurance/InsuranceView';
+import { MaintenanceView } from '../features/maintenance/MaintenanceView';
+import { OnboardingFlow } from '../features/onboarding/OnboardingFlow';
+import { SettingsView } from '../features/settings/SettingsView';
+import { DocumentsVaultView } from '../features/vault/DocumentsVaultView';
+import { ExtractionReviewModal } from '../features/vault/ExtractionReviewModal';
+import { AppLayout } from './AppLayout';
 import { GarageProvider, useGarage } from './GarageProvider';
 
-const Phase1Shell: React.FC = () => {
+const ActiveTabScreen: React.FC = () => {
+  const { activeTab } = useGarage();
+
+  switch (activeTab) {
+    case 'dashboard':
+      return <DashboardView />;
+    case 'incident':
+      return <IncidentGuideView />;
+    case 'insurance':
+      return <InsuranceView />;
+    case 'financing':
+      return <FinancingView />;
+    case 'maintenance':
+      return <MaintenanceView />;
+    case 'documents':
+      return <DocumentsVaultView />;
+    case 'settings':
+      return <SettingsView />;
+  }
+};
+
+const RootRouter: React.FC = () => {
   const { t } = useTranslation();
-  const { state, status, errorMessage } = useGarage();
-  const country = getCountryProfile(state.settings.countryCode);
+  const {
+    state,
+    status,
+    errorMessage,
+    pendingReview,
+    confirmPendingExtraction,
+    dismissPendingExtraction,
+  } = useGarage();
+
+  if (status === 'loading') {
+    return (
+      <main className="min-h-screen bg-[#0B0F17] text-[#F5F7FA] flex items-center justify-center p-6">
+        <div className="flex items-center gap-3 text-sm text-slate-300">
+          <Lock className="h-5 w-5 text-emerald-400 animate-pulse" />
+          <span>{t('app.loading')}</span>
+        </div>
+      </main>
+    );
+  }
+
+  if (status === 'error') {
+    return (
+      <main className="min-h-screen bg-[#0B0F17] text-[#F5F7FA] flex items-center justify-center p-6">
+        <div className="max-w-md rounded-2xl border border-rose-500/30 bg-rose-500/10 p-6 text-sm space-y-2">
+          <h1 className="font-semibold text-rose-200">{t('app.errorTitle')}</h1>
+          <p className="text-xs text-slate-300">{errorMessage}</p>
+        </div>
+      </main>
+    );
+  }
+
+  if (!state.settings.onboardingCompleted || state.vehicles.length === 0) {
+    return <OnboardingFlow />;
+  }
 
   return (
-    <main className="min-h-screen bg-[#0B0F17] text-[#F5F7FA] flex items-center justify-center p-6">
-      <section className="w-full max-w-lg rounded-2xl border border-white/10 bg-white/[0.03] p-6 space-y-5">
-        <header className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#2563EB]/20 text-[#60A5FA]">
-            <Car className="h-6 w-6" />
-          </div>
-          <div>
-            <h1 className="text-lg font-semibold tracking-tight">
-              {t('app.name')}
-            </h1>
-            <p className="text-xs text-slate-400">{t('app.offlineBadge')}</p>
-          </div>
-        </header>
+    <>
+      <AppLayout>
+        <ActiveTabScreen />
+      </AppLayout>
 
-        <div className="space-y-1.5">
-          <h2 className="text-base font-medium">{t('phase1.title')}</h2>
-          <p className="text-sm text-slate-400 leading-relaxed">
-            {t('phase1.subtitle')}
-          </p>
-        </div>
-
-        <dl className="divide-y divide-white/10 rounded-xl border border-white/10 bg-black/20 px-4 text-sm">
-          <div className="flex items-center justify-between py-3">
-            <dt className="flex items-center gap-2 text-slate-400">
-              <Lock className="h-4 w-4 text-emerald-400" />
-              {t('phase1.storageStatusLabel')}
-            </dt>
-            <dd className="font-medium text-emerald-400">
-              {status === 'loading' && t('phase1.storageLoading')}
-              {status === 'ready' && t('phase1.storageReady')}
-              {status === 'error' && (errorMessage ?? t('phase1.storageError'))}
-            </dd>
-          </div>
-
-          <div className="flex items-center justify-between py-3">
-            <dt className="text-slate-400">{t('phase1.countryLabel')}</dt>
-            <dd className="font-medium">
-              {t(`country.names.${country.code}`)} ({country.defaultCurrency})
-            </dd>
-          </div>
-
-          <div className="flex items-center justify-between py-3">
-            <dt className="text-slate-400">{t('phase1.policeLabel')}</dt>
-            <dd className="font-mono font-medium">{country.policePhone}</dd>
-          </div>
-
-          <div className="flex items-center justify-between py-3">
-            <dt className="text-slate-400">{t('nav.dashboard')}</dt>
-            <dd className="font-medium">
-              {t('phase1.vehiclesCount', { count: state.vehicles.length })}
-            </dd>
-          </div>
-        </dl>
-
-        <footer className="flex items-start gap-2.5 rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3 text-xs text-slate-300">
-          <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-400 mt-0.5" />
-          <div className="space-y-1">
-            <p>{t('privacy.localOnlyNotice')}</p>
-            <p className="text-slate-400">{t('phase1.nextStepNote')}</p>
-          </div>
-        </footer>
-      </section>
-    </main>
+      <ExtractionReviewModal
+        open={Boolean(pendingReview)}
+        filename={pendingReview?.filename ?? ''}
+        envelope={pendingReview?.result.envelope ?? null}
+        needsOcr={pendingReview?.result.needsOcr ?? false}
+        onConfirm={confirmPendingExtraction}
+        onStoreOnly={dismissPendingExtraction}
+      />
+    </>
   );
 };
 
 export function App() {
   return (
     <GarageProvider>
-      <Phase1Shell />
+      <RootRouter />
     </GarageProvider>
   );
 }

@@ -5,7 +5,7 @@
 ![Licence MIT](https://img.shields.io/badge/licence-MIT-blue.svg)
 ![Offline-First](https://img.shields.io/badge/offline--first-100%25%20local-18A96B.svg)
 ![Conformité](https://img.shields.io/badge/confidentialit%C3%A9-RGPD%20%26%20nLPD-0066FF.svg)
-![Statut](https://img.shields.io/badge/statut-Phase%201%20%E2%80%94%20Socle%20pr%C3%AAt-18A96B.svg)
+![Statut](https://img.shields.io/badge/statut-Phase%202%20%E2%80%94%20App%20hors--ligne%20fonctionnelle-18A96B.svg)
 
 ---
 
