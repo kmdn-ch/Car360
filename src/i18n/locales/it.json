@@ -1,0 +1,7 @@
+{
+  "app": {
+    "name": "Car360",
+    "tagline": "Gestione quotidiana del veicolo offline e riservata",
+    "offlineBadge": "100 % Offline · Crittografia locale"
+  }
+}

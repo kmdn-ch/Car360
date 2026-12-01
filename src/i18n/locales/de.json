@@ -1,0 +1,7 @@
+{
+  "app": {
+    "name": "Car360",
+    "tagline": "Offline-First Fahrzeugverwaltung mit lokalem Datenschutz",
+    "offlineBadge": "100 % Offline · Lokal verschlüsselt"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "app": {
+    "name": "Car360",
+    "tagline": "Offline-first, privacy-first daily vehicle companion",
+    "offlineBadge": "100% Offline · Locally encrypted"
+  }
+}

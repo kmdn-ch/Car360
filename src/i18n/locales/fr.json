@@ -1,0 +1,100 @@
+{
+  "app": {
+    "name": "Car360",
+    "tagline": "Suivi quotidien, hors-ligne et confidentiel de vos véhicules",
+    "offlineBadge": "100 % hors-ligne · Stockage local chiffré"
+  },
+  "nav": {
+    "dashboard": "Aperçu",
+    "incident": "Marche à suivre",
+    "insurance": "Assurances",
+    "financing": "Financement",
+    "maintenance": "Entretien",
+    "documents": "Documents",
+    "settings": "Paramètres"
+  },
+  "phase1": {
+    "title": "Socle Car360 prêt (Phase 1)",
+    "subtitle": "Le domaine multi-véhicules, le stockage chiffré AES-256-GCM, l'export chiffré Argon2id, i18n et le moteur sinistre déterministe sont opérationnels.",
+    "storageStatusLabel": "Stockage local chiffré",
+    "storageReady": "Actif (AES-256-GCM)",
+    "storageLoading": "Initialisation sécurisée...",
+    "storageError": "Erreur d'initialisation du stockage local",
+    "vehiclesCount": "{{count}} véhicule enregistré",
+    "vehiclesCount_other": "{{count}} véhicules enregistrés",
+    "countryLabel": "Profil pays actif",
+    "policeLabel": "Numéro de police",
+    "nextStepNote": "L'interface d'onboarding et les vues complètes seront construits dès la Phase 2."
+  },
+  "country": {
+    "names": {
+      "CH": "Suisse",
+      "FR": "France",
+      "DE": "Allemagne",
+      "IT": "Italie",
+      "AT": "Autriche",
+      "BE": "Belgique",
+      "LU": "Luxembourg",
+      "EU_OTHER": "Europe (autre)"
+    },
+    "terms": {
+      "inspection": {
+        "ch": "Expertise (MFK)",
+        "fr": "Contrôle technique",
+        "de": "Hauptuntersuchung (TÜV)",
+        "it": "Revisione auto",
+        "at": "Pickerl (§57a)",
+        "eu": "Contrôle périodique"
+      },
+      "registration": {
+        "ch": "Permis de circulation",
+        "fr": "Carte grise (certificat d'immatriculation)",
+        "de": "Zulassungsbescheinigung",
+        "it": "Libretto di circolazione",
+        "be": "Certificat d'immatriculation",
+        "eu": "Certificat d'immatriculation"
+      }
+    }
+  },
+  "incident": {
+    "disclaimer": {
+      "cga": "Assistant informatif basé sur vos contrats validés. Ne remplace pas les Conditions Générales d'Assurance (CGA) ni un avis juridique."
+    },
+    "rank": {
+      "directCoverage": "Couverture dédiée à ce type de sinistre",
+      "bonusSafe": "Sans impact sur le bonus (ou bonus protégé)",
+      "zeroDeductible": "Franchise nulle",
+      "knownDeductible": "Franchise connue et avantageuse"
+    },
+    "police": {
+      "reason": {
+        "injuries": "Présence de blessés : appeler immédiatement les secours et la police.",
+        "theftVandalism": "Vol ou vandalisme : un rapport de police est requis.",
+        "policyRequirement": "Votre contrat exige une déclaration ou plainte auprès de la police.",
+        "highway": "Incident sur autoroute : sécurisation et intervention police recommandées.",
+        "unknownThirdParty": "Tiers inconnu / véhicule stationné : un constat de police protège votre dossier.",
+        "wildAnimal": "Collision avec un animal sauvage : faire établir une attestation de police ou garde-faune."
+      }
+    },
+    "financing": {
+      "reason": {
+        "aboveThreshold": "Le montant estimé atteint le seuil de déclaration prévu par votre contrat de leasing.",
+        "checkThreshold": "Vérifiez le seuil de déclaration des sinistres auprès de votre bailleur de leasing."
+      }
+    },
+    "checklist": {
+      "secureArea": "Sécuriser les lieux (gilet, triangle, mise à l'abri).",
+      "contactPolice": "Contacter la police et noter le numéro de rapport / plainte.",
+      "takePhotos": "Photographier les dégâts sous plusieurs angles et le lieu exact.",
+      "gatherWitnesses": "Relever les coordonnées d'éventuels témoins ou caméras.",
+      "fillEuropeanStatement": "Remplir le Constat Européen d'Accident avec l'autre partie.",
+      "declareBeforeRepair": "Déclarer le sinistre à l'assureur avant toute réparation ou intervention.",
+      "contactInsurer": "Contacter l'assureur recommandé avec votre numéro de police.",
+      "verifyPoliciesManually": "Aucune couverture active trouvée : vérifiez vos contrats dans le coffre-fort.",
+      "notifyLender": "Informer votre société de leasing selon les conditions du contrat."
+    }
+  },
+  "privacy": {
+    "localOnlyNotice": "Toutes vos données restent exclusivement sur votre appareil, chiffrées au repos, sans serveur ni télémétrie (RGPD & nLPD)."
+  }
+}
