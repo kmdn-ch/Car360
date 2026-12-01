@@ -1,0 +1,180 @@
+import type { FuelType, VehicleRegistrationExtraction } from '../../domain/schemas';
+import {
+  emptyField,
+  extractPlateNumber,
+  extractVin,
+  makeField,
+  parseFlexibleDate,
+} from '../primitives';
+import type { DocumentOcrResult } from '../types';
+
+function detectFuelType(text: string): FuelType | null {
+  const lower = text.toLowerCase();
+  if (/hybride\s*rechargeable|plug-?in\s*hybrid|\bphev\b/.test(lower)) {
+    return 'phev';
+  }
+  if (/hybride|hybrid|essence\/[ée]lectrique|benzin\/elektro/.test(lower)) {
+    return 'hybrid';
+  }
+  if (/[ée]lectrique|elektro|electric|\bbev\b|\bev\b/.test(lower)) {
+    return 'ev';
+  }
+  if (/\bdiesel\b|\bgazole\b/.test(lower)) {
+    return 'diesel';
+  }
+  if (/essence|benzin|petrol|sans plomb/.test(lower)) {
+    return 'petrol';
+  }
+  if (/hydrog[èe]ne|hydrogen/.test(lower)) {
+    return 'hydrogen';
+  }
+  if (/\bgpl\b|\blpg\b/.test(lower)) {
+    return 'lpg';
+  }
+  return null;
+}
+
+/**
+ * Deterministic parser for Swiss Permis de circulation (Fahrzeugausweis)
+ * and European Carte grise (harmonized EU codes A, B, D.1, D.3, E, P.1, P.2, P.3).
+ */
+export function parseVehicleRegistration(
+  ocr: DocumentOcrResult
+): VehicleRegistrationExtraction {
+  let make = emptyField<string>();
+  let model = emptyField<string>();
+  let vin = emptyField<string>();
+  let plateNumber = emptyField<string>();
+  let firstRegistrationDate = emptyField<string>();
+  let registrationSerial = emptyField<string>();
+  let color = emptyField<string>();
+  let fuelType = emptyField<FuelType>();
+  let powerKw = emptyField<number>();
+  let displacementCc = emptyField<number>();
+
+  for (const page of ocr.pages) {
+    const lines = page.rawText.split(/\r?\n/);
+
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+
+      if (!plateNumber.value) {
+        const p = extractPlateNumber(trimmed);
+        if (p) {
+          plateNumber = makeField(p, 0.92, page.pageNumber, trimmed);
+        }
+      }
+
+      if (!vin.value) {
+        const v = extractVin(trimmed);
+        if (v) {
+          vin = makeField(v, 0.96, page.pageNumber, trimmed);
+        }
+      }
+
+      // Swiss field 21 (Marque et type) MUST be checked before standalone EU D.1 (Marque)
+      if (!make.value) {
+        const ch21 = trimmed.match(
+          /(?:^|\b)(?:21\s+)?marque\s+et\s+type\s*[:.]?\s*([A-Za-z0-9À-ÿ-]+)\s+(.{2,60})/i
+        );
+        if (ch21?.[1] && ch21[2]) {
+          make = makeField(ch21[1].trim(), 0.88, page.pageNumber, trimmed);
+          if (!model.value) {
+            model = makeField(ch21[2].trim(), 0.85, page.pageNumber, trimmed);
+          }
+        } else {
+          const d1 = trimmed.match(
+            /(?:^|\b)(?:D\.1(?:\s+(?:marque|marke))?|marque|marke)\s*[:.]?\s*([A-Za-z0-9À-ÿ -]{2,40})/i
+          );
+          if (d1?.[1]) {
+            const val = d1[1].split(/\s{2,}|\bD\.3\b|\bmod[èe]le\b/i)[0]?.trim();
+            if (val) make = makeField(val, 0.88, page.pageNumber, trimmed);
+          }
+        }
+      }
+
+      if (!model.value) {
+        const d3 = trimmed.match(
+          /(?:^|\b)(?:D\.3(?:\s+(?:mod[èe]le|type|modell|d[ée]nomination(?:\s+commerciale)?))?|mod[èe]le|type|modell)\s*[:.]?\s*([A-Za-z0-9À-ÿ /.-]{2,60})/i
+        );
+        if (d3?.[1]) {
+          model = makeField(d3[1].trim(), 0.86, page.pageNumber, trimmed);
+        }
+      }
+
+      // First registration date (EU code B or CH field 36)
+      if (!firstRegistrationDate.value) {
+        if (/(?:1[èe]re\s+mise\s+en\s+circulation|erste\s+inverkehrsetzung|champ\s*36|\b36\b|\bB\b.*mise)/i.test(trimmed)) {
+          const d = parseFlexibleDate(trimmed);
+          if (d) {
+            firstRegistrationDate = makeField(d, 0.93, page.pageNumber, trimmed);
+          }
+        }
+      }
+
+      // Swiss registration serial (N° matricule / Stammnummer, field 18)
+      if (!registrationSerial.value) {
+        const mat = trimmed.match(/(?:matricule|stammnummer|champ\s*18|\b18\b)\s*[:.]?\s*(\d{3}[.\s]\d{3}[.\s]\d{3})/i);
+        if (mat?.[1]) {
+          registrationSerial = makeField(mat[1].trim(), 0.92, page.pageNumber, trimmed);
+        }
+      }
+
+      // Color (field 26)
+      if (!color.value) {
+        const col = trimmed.match(/(?:couleur|farbe|champ\s*26|\b26\b)\s*[:.]?\s*([A-Za-zÀ-ÿ -]{3,40})/i);
+        if (col?.[1]) {
+          color = makeField(col[1].trim(), 0.84, page.pageNumber, trimmed);
+        }
+      }
+
+      // Fuel type (EU P.3 / Carburant / Énergie)
+      if (!fuelType.value && /(?:carburant|[ée]nergie|treibstoff|antrieb|P\.3|motorisation)/i.test(trimmed)) {
+        const detected = detectFuelType(trimmed);
+        if (detected) {
+          fuelType = makeField(detected, 0.88, page.pageNumber, trimmed);
+        }
+      }
+
+      // Power kW (EU P.2 / CH field 76)
+      if (!powerKw.value) {
+        const kw = trimmed.match(/(?:puissance|leistung|P\.2|\b76\b)[^0-9]{0,20}(\d{2,4}(?:[.,]\d)?)\s*kW/i);
+        if (kw?.[1]) {
+          powerKw = makeField(
+            Number.parseFloat(kw[1].replace(',', '.')),
+            0.9,
+            page.pageNumber,
+            trimmed
+          );
+        }
+      }
+
+      // Displacement cc (EU P.1 / CH field 37)
+      if (!displacementCc.value) {
+        const cc = trimmed.match(/(?:cylindr[ée]e|hubraum|P\.1|\b37\b)[^0-9]{0,20}(\d{3,4})\s*(?:cm3|cm³|cc)?/i);
+        if (cc?.[1]) {
+          displacementCc = makeField(
+            Number.parseInt(cc[1], 10),
+            0.88,
+            page.pageNumber,
+            trimmed
+          );
+        }
+      }
+    }
+  }
+
+  return {
+    make,
+    model,
+    vin,
+    plateNumber,
+    firstRegistrationDate,
+    registrationSerial,
+    color,
+    fuelType,
+    powerKw,
+    displacementCc,
+  };
+}

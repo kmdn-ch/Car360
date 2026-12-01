@@ -94,6 +94,56 @@
       "notifyLender": "Informer votre société de leasing selon les conditions du contrat."
     }
   },
+  "alerts": {
+    "insurance": {
+      "cancellationDeadline": {
+        "title": "Préavis de résiliation assurance : {{insurer}}",
+        "subtitle": "Échéance de résiliation dans {{days}} j ({{deadlineDate}}) avant fin de période le {{endDate}}."
+      }
+    },
+    "warranty": {
+      "expiring": {
+        "title": "Garantie bientôt à échéance : {{title}}",
+        "subtitle": "Fin prévue le {{endDate}} ({{days}} j restants)."
+      }
+    },
+    "mileage": {
+      "overPace": {
+        "title": "Rythme kilométrique supérieur au contrat",
+        "subtitle": "Projection {{annualizedKm}} km/an (plafond {{allowanceKm}} km/an, excédent estimé {{projectedExcessKm}} km)."
+      }
+    },
+    "financing": {
+      "endApproaching": {
+        "title": "Échéance de contrat de financement : {{lender}}",
+        "subtitle": "Préavis à anticiper dans {{days}} j (fin le {{endDate}})."
+      }
+    },
+    "maintenance": {
+      "overdue": {
+        "title": "Entretien dépassé : {{title}}",
+        "subtitle": "Échéance atteinte — planifier l'intervention rapidement."
+      },
+      "upcoming": {
+        "title": "Entretien à prévoir : {{title}}",
+        "subtitle": "Échéance prochaine ({{dueDate}} / {{dueKm}} km)."
+      }
+    },
+    "tires": {
+      "retorque": {
+        "title": "Contrôle du resserrage des roues",
+        "subtitle": "{{kmSinceChange}} km parcourus depuis le changement de roues ({{changeKm}} km)."
+      },
+      "lowTread": {
+        "title": "Profondeur de sculpture faible : {{setName}}",
+        "subtitle": "{{treadDepthMm}} mm mesurés (recommandé ≥ {{minRecommended}} mm)."
+      },
+      "plannedSwap": {
+        "title": "Changement de roues planifié dans {{days}} j",
+        "subtitle": "Rendez-vous prévu le {{dateTime}}."
+      }
+    }
+  },
   "privacy": {
     "localOnlyNotice": "Toutes vos données restent exclusivement sur votre appareil, chiffrées au repos, sans serveur ni télémétrie (RGPD & nLPD)."
   }

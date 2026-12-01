@@ -1,0 +1,274 @@
+import { describe, expect, it } from 'vitest';
+import {
+  buildAmortizationSchedule,
+  evaluateIncidentDecision,
+} from '../../src/domain/engines';
+import {
+  createEmptyGarageState,
+  type FinancingContractExtraction,
+  type InsurancePolicyExtraction,
+  type MaintenanceInvoiceExtraction,
+  type VehicleRegistrationExtraction,
+  type WarrantyExtraction,
+} from '../../src/domain/schemas';
+import {
+  ExtractionPipeline,
+  applyValidatedExtractionToGarage,
+  buildOcrResultFromPages,
+  detectDocumentKind,
+  detectDocumentLanguage,
+  extractPlateNumber,
+  extractTextFromPdfBytes,
+  extractVin,
+  parseAmount,
+  parseFlexibleDate,
+  parseNoticeDays,
+  type DocumentIntelligenceEngine,
+} from '../../src/intelligence';
+import {
+  SYNTHETIC_CH_REGISTRATION_TEXT,
+  SYNTHETIC_FR_CARTE_GRISE_TEXT,
+  SYNTHETIC_INSURANCE_POLICY_TEXT,
+  SYNTHETIC_LEASING_CONTRACT_TEXT,
+  SYNTHETIC_MAINTENANCE_INVOICE_TEXT,
+  SYNTHETIC_WARRANTY_TEXT,
+  buildMinimalSyntheticPdfBytes,
+} from '../fixtures/syntheticDocuments';
+
+describe('Deterministic primitives', () => {
+  it('parses Swiss and European amounts, dates, VINs, plates, and notice periods', () => {
+    expect(parseAmount("CHF 1'920.00")).toBe(1920);
+    expect(parseAmount('CHF 200.–')).toBe(200);
+    expect(parseAmount('1 245,50 €')).toBe(1245.5);
+    expect(parseAmount('0.35')).toBe(0.35);
+
+    expect(parseFlexibleDate('15.03.2024')).toBe('2024-03-15');
+    expect(parseFlexibleDate('22/09/2025')).toBe('2025-09-22');
+    expect(parseFlexibleDate('15 mars 2026')).toBe('2026-03-15');
+
+    expect(extractVin('Châssis: TEST0000000000101')).toBe('TEST0000000000101');
+    expect(extractPlateNumber('01 Plaque : VD 900123')).toBe('VD 900123');
+    expect(extractPlateNumber('A Immatriculation : AB-123-CD')).toBe('AB-123-CD');
+    expect(parseNoticeDays('Délai de résiliation : 3 mois')).toBe(90);
+    expect(parseNoticeDays('Préavis : 60 jours')).toBe(60);
+
+    expect(detectDocumentLanguage(SYNTHETIC_INSURANCE_POLICY_TEXT)).toBe('fr');
+    expect(detectDocumentKind(SYNTHETIC_CH_REGISTRATION_TEXT)).toBe(
+      'vehicle_registration'
+    );
+    expect(detectDocumentKind(SYNTHETIC_INSURANCE_POLICY_TEXT)).toBe(
+      'insurance_policy'
+    );
+    expect(detectDocumentKind(SYNTHETIC_LEASING_CONTRACT_TEXT)).toBe(
+      'financing_contract'
+    );
+    expect(detectDocumentKind(SYNTHETIC_MAINTENANCE_INVOICE_TEXT)).toBe(
+      'maintenance_invoice'
+    );
+    expect(detectDocumentKind(SYNTHETIC_WARRANTY_TEXT)).toBe(
+      'warranty_certificate'
+    );
+  });
+});
+
+describe('Stage 1 PDF binary extraction + Stage 2A deterministic parsers', () => {
+  it('extracts native text offline from a binary PDF via pdfjs-dist', async () => {
+    const pdfBytes = buildMinimalSyntheticPdfBytes([
+      'POLICE ASSURANCE AUTOMOBILE',
+      'Assureur : Assurance AlpinDemo SA',
+      'Police No : MOT-778899',
+      'Periode : du 01.01.2026 au 31.12.2027',
+      'Prime annuelle : CHF 1800.00',
+      'Centrale sinistre : +41 800 000 111',
+      'Bris de glace : Franchise CHF 200.-',
+    ]);
+
+    const extracted = await extractTextFromPdfBytes(pdfBytes);
+    expect(extracted.pageCount).toBe(1);
+    expect(extracted.needsOcr).toBe(false);
+    expect(extracted.ocrResult.pages[0]?.rawText).toContain('MOT-778899');
+
+    const pipeline = new ExtractionPipeline();
+    const analysis = await pipeline.analyzePdfBytes({
+      documentId: 'doc-pdf-ins',
+      pdfBytes,
+    });
+    expect(analysis.envelope.detectedKind).toBe('insurance_policy');
+    const payload = analysis.envelope.payload as InsurancePolicyExtraction;
+    expect(payload.policyNumber.value).toBe('MOT-778899');
+    expect(payload.annualPremium.value).toBe(1800);
+    expect(
+      payload.coverages.find((c) => c.category === 'glass')?.deductibleAmount
+    ).toBe(200);
+  });
+
+  it('parses Swiss Permis de circulation and French Carte grise', async () => {
+    const pipeline = new ExtractionPipeline();
+
+    const ch = await pipeline.analyzeOcrResult({
+      documentId: 'doc-ch-reg',
+      ocrResult: buildOcrResultFromPages([SYNTHETIC_CH_REGISTRATION_TEXT]),
+    });
+    const chPayload = ch.envelope.payload as VehicleRegistrationExtraction;
+    expect(chPayload.plateNumber.value).toBe('VD 900123');
+    expect(chPayload.vin.value).toBe('TEST0000000000101');
+    expect(chPayload.make.value).toBe('AlpinDemo');
+    expect(chPayload.firstRegistrationDate.value).toBe('2024-03-15');
+    expect(chPayload.fuelType.value).toBe('hybrid');
+    expect(chPayload.powerKw.value).toBe(145);
+    expect(chPayload.displacementCc.value).toBe(1998);
+
+    const fr = await pipeline.analyzeOcrResult({
+      documentId: 'doc-fr-reg',
+      ocrResult: buildOcrResultFromPages([SYNTHETIC_FR_CARTE_GRISE_TEXT]),
+    });
+    const frPayload = fr.envelope.payload as VehicleRegistrationExtraction;
+    expect(frPayload.plateNumber.value).toBe('AB-123-CD');
+    expect(frPayload.make.value).toBe('CityDemo');
+    expect(frPayload.model.value).toBe('Compact E-Line');
+    expect(frPayload.fuelType.value).toBe('ev');
+  });
+
+  it('extracts leasing terms and multi-row amortization/buyout schedule', async () => {
+    const pipeline = new ExtractionPipeline();
+    const res = await pipeline.analyzeOcrResult({
+      documentId: 'doc-leasing',
+      ocrResult: buildOcrResultFromPages([SYNTHETIC_LEASING_CONTRACT_TEXT]),
+    });
+
+    expect(res.envelope.detectedKind).toBe('financing_contract');
+    const payload = res.envelope.payload as FinancingContractExtraction;
+    expect(payload.financingType.value).toBe('leasing');
+    expect(payload.lenderName.value).toContain('Leasing AlpinDemo Finances');
+    expect(payload.durationMonths.value).toBe(48);
+    expect(payload.monthlyPayment.value).toBe(680);
+    expect(payload.residualValue.value).toBe(18000);
+    expect(payload.annualKmAllowance.value).toBe(20000);
+    expect(payload.excessKmFee.value).toBe(0.35);
+    expect(payload.damageNotificationThreshold.value).toBe(1000);
+    expect(payload.includedOptions.value).toContain('Pack Hiver');
+
+    expect(payload.amortizationSchedule.rows).toHaveLength(5);
+    const m24 = payload.amortizationSchedule.rows.find(
+      (r) => r.monthIndex === 24
+    );
+    expect(m24?.dueDate).toBe('2028-02-01');
+    expect(m24?.remainingBalance).toBe(30800);
+    expect(m24?.earlyBuyoutValue).toBe(31416);
+  });
+
+  it('extracts maintenance invoices and warranty certificates, and gracefully falls back when SLM fails', async () => {
+    const failingSlm: DocumentIntelligenceEngine = {
+      kind: 'local_slm',
+      async isAvailable() {
+        return true;
+      },
+      async extract() {
+        throw new Error('Simulated OOM on low-RAM device');
+      },
+    };
+
+    const pipeline = new ExtractionPipeline([failingSlm]);
+
+    const inv = await pipeline.analyzeOcrResult({
+      documentId: 'doc-inv',
+      ocrResult: buildOcrResultFromPages([SYNTHETIC_MAINTENANCE_INVOICE_TEXT]),
+    });
+    expect(inv.fallbackUsed).toBe(true);
+    expect(inv.envelope.engineUsed).toBe('rules_only');
+    const invPayload = inv.envelope.payload as MaintenanceInvoiceExtraction;
+    expect(invPayload.date.value).toBe('2026-10-18');
+    expect(invPayload.odometerKm.value).toBe(42500);
+    expect(invPayload.totalAmount.value).toBe(485.5);
+
+    const war = await pipeline.analyzeOcrResult({
+      documentId: 'doc-war',
+      ocrResult: buildOcrResultFromPages([SYNTHETIC_WARRANTY_TEXT]),
+    });
+    const warPayload = war.envelope.payload as WarrantyExtraction;
+    expect(warPayload.category.value).toBe('battery');
+    expect(warPayload.maxKm.value).toBe(160000);
+    expect(warPayload.endDate.value).toBe('2029-03-14');
+  });
+
+  it('runs full Car360 golden flow: documents -> extraction -> human validation -> GarageState -> Incident Guide (windshield in parking)', async () => {
+    const pipeline = new ExtractionPipeline();
+    const nowIso = '2026-12-01T22:00:00.000Z';
+    const vehicleId = 'veh-golden';
+    let state = createEmptyGarageState({ countryCode: 'CH', currency: 'CHF' });
+
+    // 1. Register vehicle from Permis de circulation
+    const regAnalysis = await pipeline.analyzeOcrResult({
+      documentId: 'doc-reg',
+      ocrResult: buildOcrResultFromPages([SYNTHETIC_CH_REGISTRATION_TEXT]),
+    });
+    state = applyValidatedExtractionToGarage({
+      state,
+      vehicleId,
+      envelope: regAnalysis.envelope,
+      nowIso,
+    }).nextState;
+
+    // 2. Import Insurance Policy
+    const insAnalysis = await pipeline.analyzeOcrResult({
+      documentId: 'doc-ins',
+      ocrResult: buildOcrResultFromPages([SYNTHETIC_INSURANCE_POLICY_TEXT]),
+    });
+    state = applyValidatedExtractionToGarage({
+      state,
+      vehicleId,
+      envelope: insAnalysis.envelope,
+      nowIso,
+    }).nextState;
+
+    // 3. Import Leasing Contract with amortization table
+    const leaseAnalysis = await pipeline.analyzeOcrResult({
+      documentId: 'doc-lease',
+      ocrResult: buildOcrResultFromPages([SYNTHETIC_LEASING_CONTRACT_TEXT]),
+    });
+    state = applyValidatedExtractionToGarage({
+      state,
+      vehicleId,
+      envelope: leaseAnalysis.envelope,
+      nowIso,
+    }).nextState;
+
+    // Verify amortization engine uses extracted leasing buyout schedule
+    const leasingContract = state.financingContracts[0];
+    expect(leasingContract).toBeDefined();
+    if (leasingContract) {
+      const amort = buildAmortizationSchedule(leasingContract);
+      expect(amort.usedExtractedTable).toBe(true);
+      expect(amort.rows.find((r) => r.monthIndex === 24)?.earlyBuyoutValue).toBe(
+        31416
+      );
+    }
+
+    // 4. Flagship use case: Windshield damaged while parked in a parking lot!
+    const decision = evaluateIncidentDecision({
+      scenario: 'windshield_damage',
+      context: {
+        dateIso: '2026-12-01',
+        isParked: true,
+        thirdPartyKnown: false,
+        estimatedDamageAmount: 1300,
+      },
+      policies: state.insurancePolicies,
+      financingContracts: state.financingContracts,
+      countryCode: state.settings.countryCode,
+    });
+
+    expect(decision.recommendedOption?.insurerName).toBe(
+      'Assurance AlpinDemo SA'
+    );
+    expect(decision.recommendedOption?.coverageCategory).toBe('glass');
+    expect(decision.recommendedOption?.deductibleAmount).toBe(200);
+    expect(decision.recommendedOption?.contactPhone).toBe('+41 800 000 111');
+    expect(decision.policeAdvice.urgency).toBe('recommended');
+    expect(decision.policeAdvice.policePhone).toBe('117');
+    expect(decision.financingNotification?.required).toBe(true);
+    expect(decision.financingNotification?.lenderPhone).toBe(
+      '+41 58 000 05 55'
+    );
+  });
+});

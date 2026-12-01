@@ -1,0 +1,200 @@
+import type { DocumentOcrResult, PageTextBlock } from './types';
+
+interface PositionedItem {
+  x: number;
+  y: number;
+  str: string;
+}
+
+interface TextRow {
+  y: number;
+  cells: string[];
+  lineText: string;
+}
+
+const Y_ROW_TOLERANCE = 3.5;
+const X_COLUMN_GAP = 14;
+
+function clusterItemsIntoRows(items: PositionedItem[]): TextRow[] {
+  if (items.length === 0) return [];
+
+  // PDF coordinates have origin at bottom-left, so higher Y appears higher on page.
+  const sorted = [...items].sort((a, b) => {
+    if (Math.abs(b.y - a.y) > Y_ROW_TOLERANCE) {
+      return b.y - a.y;
+    }
+    return a.x - b.x;
+  });
+
+  const groups: PositionedItem[][] = [];
+  for (const item of sorted) {
+    const lastGroup = groups[groups.length - 1];
+    const anchor = lastGroup?.[0];
+    if (lastGroup && anchor && Math.abs(anchor.y - item.y) <= Y_ROW_TOLERANCE) {
+      lastGroup.push(item);
+    } else {
+      groups.push([item]);
+    }
+  }
+
+  return groups
+    .map((group) => {
+      group.sort((a, b) => a.x - b.x);
+      const cells: string[] = [];
+      let currentCell = '';
+      let prevEndX: number | null = null;
+
+      for (const item of group) {
+        const text = item.str.trim();
+        if (!text) continue;
+        if (prevEndX !== null && item.x - prevEndX > X_COLUMN_GAP) {
+          if (currentCell.trim()) {
+            cells.push(currentCell.trim());
+          }
+          currentCell = text;
+        } else {
+          currentCell = currentCell ? `${currentCell} ${text}` : text;
+        }
+        // Approximate item width (~5pt per character) for gap detection
+        prevEndX = item.x + text.length * 4.8;
+      }
+      if (currentCell.trim()) {
+        cells.push(currentCell.trim());
+      }
+
+      return {
+        y: group[0]?.y ?? 0,
+        cells,
+        lineText: cells.join('  '),
+      };
+    })
+    .filter((row) => row.lineText.length > 0);
+}
+
+function extractTablesFromRows(rows: TextRow[]): string[][][] {
+  const tables: string[][][] = [];
+  let currentTable: string[][] = [];
+
+  for (const row of rows) {
+    if (row.cells.length >= 2) {
+      currentTable.push(row.cells);
+    } else {
+      if (currentTable.length >= 2) {
+        tables.push(currentTable);
+      }
+      currentTable = [];
+    }
+  }
+  if (currentTable.length >= 2) {
+    tables.push(currentTable);
+  }
+  return tables;
+}
+
+export interface PdfExtractionOutput {
+  ocrResult: DocumentOcrResult;
+  needsOcr: boolean;
+  pageCount: number;
+}
+
+/**
+ * Stage 1 offline native PDF text & layout table extractor using Mozilla pdfjs-dist.
+ * Never loads external CDN resources or executes remote fetches.
+ */
+export async function extractTextFromPdfBytes(
+  pdfBytes: Uint8Array
+): Promise<PdfExtractionOutput> {
+  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+
+  if (
+    typeof window !== 'undefined' &&
+    typeof Worker !== 'undefined' &&
+    !pdfjs.GlobalWorkerOptions.workerSrc
+  ) {
+    pdfjs.GlobalWorkerOptions.workerSrc = new URL(
+      'pdfjs-dist/legacy/build/pdf.worker.min.mjs',
+      import.meta.url
+    ).toString();
+  }
+
+  const dataCopy = new Uint8Array(pdfBytes.byteLength);
+  dataCopy.set(pdfBytes);
+
+  const loadingTask = pdfjs.getDocument({
+    data: dataCopy,
+    useWorkerFetch: false,
+    disableFontFace: true,
+    useSystemFonts: false,
+  });
+
+  const doc = await loadingTask.promise;
+  const pages: PageTextBlock[] = [];
+  const warnings: string[] = [];
+  let emptyTextPages = 0;
+
+  try {
+    for (let pageNum = 1; pageNum <= doc.numPages; pageNum += 1) {
+      const page = await doc.getPage(pageNum);
+      const textContent = await page.getTextContent();
+
+      const positioned: PositionedItem[] = [];
+      for (const rawItem of textContent.items) {
+        if ('str' in rawItem && typeof rawItem.str === 'string') {
+          const transform = rawItem.transform as number[];
+          const x = transform[4] ?? 0;
+          const y = transform[5] ?? 0;
+          if (rawItem.str.trim().length > 0) {
+            positioned.push({ x, y, str: rawItem.str });
+          }
+        }
+      }
+
+      const rows = clusterItemsIntoRows(positioned);
+      const rawText = rows.map((r) => r.lineText).join('\n');
+      const tables = extractTablesFromRows(rows);
+
+      if (rawText.trim().length < 25) {
+        emptyTextPages += 1;
+        warnings.push(`page_${pageNum}_low_text_ocr_recommended`);
+      }
+
+      pages.push({
+        pageNumber: pageNum,
+        rawText,
+        tables: tables.length > 0 ? tables : undefined,
+      });
+    }
+  } finally {
+    await doc.cleanup();
+    await loadingTask.destroy();
+  }
+
+  const needsOcr = doc.numPages > 0 && emptyTextPages >= doc.numPages;
+
+  return {
+    ocrResult: {
+      pages,
+      source: 'pdf_native_text',
+      warnings,
+    },
+    needsOcr,
+    pageCount: doc.numPages,
+  };
+}
+
+/**
+ * Helper wrapping plain OCR/text pages into DocumentOcrResult cleanly.
+ */
+export function buildOcrResultFromPages(
+  pageTexts: string[],
+  source: DocumentOcrResult['source'] = 'os_ocr'
+): DocumentOcrResult {
+  return {
+    pages: pageTexts.map((rawText, idx) => ({
+      pageNumber: idx + 1,
+      rawText,
+    })),
+    source,
+    warnings: [],
+  };
+}
