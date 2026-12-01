@@ -1,9 +1,14 @@
 import type { DocumentKind, VaultDocumentMeta } from '../../domain/schemas';
 import {
   ExtractionPipeline,
+  HybridSlmIntelligenceEngine,
   buildOcrResultFromPages,
   type AnyExtractionEnvelope,
 } from '../../intelligence';
+import {
+  CapacitorLocalSlmRuntime,
+  recognizeImageLocally,
+} from '../../native';
 import type { EncryptedDocumentVault } from '../../storage';
 import { readFileAsBytes } from '../../shared/utils/files';
 import { createId } from '../../shared/utils/format';
@@ -14,7 +19,10 @@ export interface IngestedDocumentResult {
   needsOcr: boolean;
 }
 
-const sharedPipeline = new ExtractionPipeline();
+const nativeSlmEngine = new HybridSlmIntelligenceEngine(
+  new CapacitorLocalSlmRuntime()
+);
+const sharedPipeline = new ExtractionPipeline([nativeSlmEngine]);
 
 export async function ingestAndAnalyzeFile(params: {
   file: File;
@@ -37,6 +45,9 @@ export async function ingestAndAnalyzeFile(params: {
   const lowerName = file.name.toLowerCase();
   const isPdf = mimeType === 'application/pdf' || lowerName.endsWith('.pdf');
   const isText = mimeType.startsWith('text/') || lowerName.endsWith('.txt');
+  const isImage =
+    mimeType.startsWith('image/') ||
+    /\.(jpe?g|png|webp|heic)$/i.test(lowerName);
 
   let envelope: AnyExtractionEnvelope | null = null;
   let needsOcr = false;
@@ -64,6 +75,21 @@ export async function ingestAndAnalyzeFile(params: {
       envelope = analysis.envelope;
       detectedKind = analysis.envelope.detectedKind;
       extractionStatus = 'extracted_pending_review';
+    } else if (isImage) {
+      const nativeOcr = await recognizeImageLocally(bytes, mimeType);
+      if (nativeOcr) {
+        const analysis = await sharedPipeline.analyzeOcrResult({
+          documentId,
+          ocrResult: nativeOcr,
+          hintKind,
+        });
+        envelope = analysis.envelope;
+        detectedKind = analysis.envelope.detectedKind;
+        extractionStatus = 'extracted_pending_review';
+      } else {
+        needsOcr = true;
+        extractionStatus = 'manual_only';
+      }
     } else {
       needsOcr = true;
       extractionStatus = 'manual_only';

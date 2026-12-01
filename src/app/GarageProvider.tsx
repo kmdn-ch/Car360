@@ -14,9 +14,11 @@ import {
   type Vehicle,
 } from '../domain/schemas';
 import {
+  LocalModelManager,
   applyValidatedExtractionToGarage,
   type AnyExtractionEnvelope,
 } from '../intelligence';
+import { AppLockManager } from '../native';
 import {
   EncryptedDocumentVault,
   EncryptedIndexedDbStorage,
@@ -49,6 +51,13 @@ export interface GarageContextValue {
   activeVehicle: Vehicle | null;
   status: StorageStatus;
   errorMessage: string | null;
+  isLocked: boolean;
+  appLock: AppLockManager;
+  modelManager: LocalModelManager;
+  unlockWithPin: (pin: string) => Promise<boolean>;
+  unlockWithBiometrics: () => Promise<boolean>;
+  enableAppLock: (pin: string) => Promise<void>;
+  disableAppLock: () => Promise<void>;
   activeTab: AppTabId;
   setActiveTab: (tab: AppTabId) => void;
   contractsSubTab: ContractsSubTab;
@@ -75,6 +84,8 @@ export const GarageProvider: React.FC<{ children: React.ReactNode }> = ({
 }) => {
   const storage = useMemo(() => new EncryptedIndexedDbStorage(), []);
   const vault = useMemo(() => new EncryptedDocumentVault(), []);
+  const appLock = useMemo(() => new AppLockManager(), []);
+  const modelManager = useMemo(() => new LocalModelManager(), []);
 
   const [state, setState] = useState<GarageState>(() =>
     createEmptyGarageState()
@@ -82,6 +93,7 @@ export const GarageProvider: React.FC<{ children: React.ReactNode }> = ({
   const stateRef = useRef<GarageState>(state);
   const [status, setStatus] = useState<StorageStatus>('loading');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [isLocked, setIsLocked] = useState(false);
   const [activeTab, setActiveTab] = useState<AppTabId>('dashboard');
   const [contractsSubTab, setContractsSubTab] =
     useState<ContractsSubTab>('insurance');
@@ -100,10 +112,14 @@ export const GarageProvider: React.FC<{ children: React.ReactNode }> = ({
     let active = true;
     void (async () => {
       try {
-        const loaded = await storage.loadGarageState();
+        const [loaded, hasPin] = await Promise.all([
+          storage.loadGarageState(),
+          appLock.hasPinConfigured(),
+        ]);
         if (!active) return;
         stateRef.current = loaded;
         setState(loaded);
+        setIsLocked(loaded.settings.biometricLockEnabled && hasPin);
         setStatus('ready');
       } catch (err) {
         if (!active) return;
@@ -117,7 +133,7 @@ export const GarageProvider: React.FC<{ children: React.ReactNode }> = ({
     return () => {
       active = false;
     };
-  }, [storage]);
+  }, [storage, appLock]);
 
   const replaceState = useCallback(
     async (next: GarageState) => {
@@ -138,14 +154,54 @@ export const GarageProvider: React.FC<{ children: React.ReactNode }> = ({
     [storage]
   );
 
+  const unlockWithPin = useCallback(
+    async (pin: string) => {
+      const ok = await appLock.verifyPin(pin);
+      if (ok) setIsLocked(false);
+      return ok;
+    },
+    [appLock]
+  );
+
+  const unlockWithBiometrics = useCallback(async () => {
+    const ok = await appLock.tryBiometricUnlock('Car360');
+    if (ok) setIsLocked(false);
+    return ok;
+  }, [appLock]);
+
+  const enableAppLock = useCallback(
+    async (pin: string) => {
+      await appLock.setPin(pin);
+      await updateState((prev) => ({
+        ...prev,
+        settings: { ...prev.settings, biometricLockEnabled: true },
+      }));
+    },
+    [appLock, updateState]
+  );
+
+  const disableAppLock = useCallback(async () => {
+    await appLock.clearLock();
+    await updateState((prev) => ({
+      ...prev,
+      settings: { ...prev.settings, biometricLockEnabled: false },
+    }));
+    setIsLocked(false);
+  }, [appLock, updateState]);
+
   const purgeAll = useCallback(async () => {
-    await storage.purgeAllData();
+    await Promise.all([
+      storage.purgeAllData(),
+      appLock.clearLock(),
+      modelManager.clearAllModels(),
+    ]);
     const fresh = createEmptyGarageState();
     stateRef.current = fresh;
     setState(fresh);
+    setIsLocked(false);
     setPendingReview(null);
     setActiveTab('dashboard');
-  }, [storage]);
+  }, [storage, appLock, modelManager]);
 
   const activeVehicle = useMemo(() => {
     if (state.vehicles.length === 0) return null;
@@ -220,6 +276,13 @@ export const GarageProvider: React.FC<{ children: React.ReactNode }> = ({
       activeVehicle,
       status,
       errorMessage,
+      isLocked,
+      appLock,
+      modelManager,
+      unlockWithPin,
+      unlockWithBiometrics,
+      enableAppLock,
+      disableAppLock,
       activeTab,
       setActiveTab,
       contractsSubTab,
@@ -240,6 +303,13 @@ export const GarageProvider: React.FC<{ children: React.ReactNode }> = ({
       activeVehicle,
       status,
       errorMessage,
+      isLocked,
+      appLock,
+      modelManager,
+      unlockWithPin,
+      unlockWithBiometrics,
+      enableAppLock,
+      disableAppLock,
       activeTab,
       contractsSubTab,
       vault,

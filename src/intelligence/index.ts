@@ -6,5 +6,7 @@ export * from './parsers/insuranceParser';
 export * from './parsers/financingParser';
 export * from './parsers/maintenanceParser';
 export * from './rulesEngine';
+export * from './modelManager';
+export * from './slmEngine';
 export * from './pipeline';
 export * from './validationApplier';

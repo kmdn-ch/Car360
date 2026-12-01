@@ -1,14 +1,16 @@
 import { buildIcsContent, type IcsEventInput } from '../../domain/utils/ics';
+import { shareOrDownloadBytes } from '../../native/nativeFiles';
+
+const textEncoder = new TextEncoder();
 
 export function triggerBlobDownload(blob: Blob, filename: string): void {
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = filename;
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  void blob.arrayBuffer().then((buf) =>
+    shareOrDownloadBytes({
+      bytes: new Uint8Array(buf),
+      filename,
+      mimeType: blob.type || 'application/octet-stream',
+    })
+  );
 }
 
 export function downloadTextFile(
@@ -16,8 +18,11 @@ export function downloadTextFile(
   filename: string,
   mimeType = 'text/plain;charset=utf-8'
 ): void {
-  const blob = new Blob([content], { type: mimeType });
-  triggerBlobDownload(blob, filename);
+  void shareOrDownloadBytes({
+    bytes: textEncoder.encode(content),
+    filename,
+    mimeType,
+  });
 }
 
 export function downloadIcsReminder(event: IcsEventInput): void {

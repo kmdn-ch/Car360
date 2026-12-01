@@ -398,7 +398,24 @@
     "purgeTitle": "Droit à l'effacement — Purge sécurisée",
     "purgeSubtitle": "Supprime irréversiblement toutes les données, le coffre-fort documentaire chiffré et la clé maître locale.",
     "purgeBtn": "Purger toutes les données locales",
-    "purgeConfirmText": "Confirmer la suppression définitive de tous les véhicules, contrats et documents ?"
+    "purgeConfirmText": "Confirmer la suppression définitive de tous les véhicules, contrats et documents ?",
+    "aiTitle": "IA locale (100 % sur l'appareil)",
+    "aiModeRules": "Règles déterministes (0 Mo)",
+    "aiModeSlm": "Hybride SLM local (INT4)",
+    "aiSideloadBtn": "Importer fichier modèle (.gguf / .task)",
+    "aiInstalled": "Installé · SHA-256 vérifié",
+    "aiNotInstalled": "Non installé",
+    "aiRemoveBtn": "Supprimer",
+    "lockTitle": "Verrouillage local",
+    "lockActive": "Verrouillage actif (Argon2id)",
+    "lockInactive": "Désactivé",
+    "lockEnableBtn": "Activer le verrouillage (PIN)",
+    "lockDisableBtn": "Désactiver le verrouillage",
+    "lockPinLabel": "Code PIN (4 à 8 chiffres)",
+    "lockScreenTitle": "Car360 verrouillé",
+    "lockUnlockBtn": "Déverrouiller",
+    "lockBiometricBtn": "Biométrie (FaceID / Empreinte)",
+    "lockWrongPin": "Code PIN incorrect"
   },
   "country": {
     "names": {

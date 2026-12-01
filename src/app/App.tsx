@@ -11,6 +11,7 @@ import { DocumentsVaultView } from '../features/vault/DocumentsVaultView';
 import { ExtractionReviewModal } from '../features/vault/ExtractionReviewModal';
 import { AppLayout } from './AppLayout';
 import { GarageProvider, useGarage } from './GarageProvider';
+import { LockScreen } from './LockScreen';
 
 const ActiveTabScreen: React.FC = () => {
   const { activeTab } = useGarage();
@@ -37,6 +38,7 @@ const RootRouter: React.FC = () => {
     state,
     status,
     errorMessage,
+    isLocked,
     pendingReview,
     confirmPendingExtraction,
     dismissPendingExtraction,
@@ -62,6 +64,10 @@ const RootRouter: React.FC = () => {
         </div>
       </main>
     );
+  }
+
+  if (isLocked) {
+    return <LockScreen />;
   }
 
   if (!state.settings.onboardingCompleted || state.vehicles.length === 0) {
