@@ -231,7 +231,7 @@ export const InsuranceView: React.FC = () => {
         <input
           ref={pdfInputRef}
           type="file"
-          accept=".pdf,.txt"
+          accept=".pdf,.jpg,.jpeg,.png,.txt,application/pdf,image/jpeg,image/png"
           onChange={handlePolicyPdfUpload}
           className="hidden"
         />

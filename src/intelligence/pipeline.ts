@@ -1,4 +1,5 @@
 import type { DocumentKind } from '../domain/schemas';
+import { runOfflineImageOcr } from './localOcrEngine';
 import { extractTextFromPdfBytes } from './pdfExtractor';
 import { RulesOnlyIntelligenceEngine } from './rulesEngine';
 import type {
@@ -9,6 +10,7 @@ import type {
 
 export interface PipelineAnalysisResult {
   envelope: AnyExtractionEnvelope;
+  ocrResult: DocumentOcrResult;
   needsOcr: boolean;
   fallbackUsed: boolean;
 }
@@ -51,6 +53,7 @@ export class ExtractionPipeline {
         });
         return {
           envelope,
+          ocrResult,
           needsOcr,
           fallbackUsed: fallbackUsed || (i > 0 && engine === this.fallbackEngine),
         };
@@ -67,6 +70,7 @@ export class ExtractionPipeline {
     });
     return {
       envelope,
+      ocrResult,
       needsOcr,
       fallbackUsed: true,
     };
@@ -83,6 +87,27 @@ export class ExtractionPipeline {
       ocrResult: pdfOutput.ocrResult,
       hintKind: params.hintKind,
       needsOcr: pdfOutput.needsOcr,
+    });
+  }
+
+  async analyzeImageBytes(params: {
+    documentId: string;
+    imageBytes: Uint8Array;
+    mimeType: string;
+    hintKind?: DocumentKind;
+  }): Promise<PipelineAnalysisResult> {
+    const ocrResult = await runOfflineImageOcr(
+      params.imageBytes,
+      params.mimeType
+    );
+    const totalChars = ocrResult.pages
+      .map((p) => p.rawText.trim())
+      .join('').length;
+    return this.analyzeOcrResult({
+      documentId: params.documentId,
+      ocrResult,
+      hintKind: params.hintKind,
+      needsOcr: totalChars < 15,
     });
   }
 }

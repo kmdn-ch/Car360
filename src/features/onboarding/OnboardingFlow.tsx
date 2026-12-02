@@ -311,7 +311,7 @@ export const OnboardingFlow: React.FC = () => {
                 <input
                   ref={regInputRef}
                   type="file"
-                  accept=".pdf,.txt,image/*"
+                  accept=".pdf,.jpg,.jpeg,.png,.txt,application/pdf,image/jpeg,image/png"
                   onChange={handleRegistrationFile}
                   className="hidden"
                 />
@@ -462,7 +462,7 @@ export const OnboardingFlow: React.FC = () => {
               <input
                 ref={contractInputRef}
                 type="file"
-                accept=".pdf,.txt,image/*"
+                accept=".pdf,.jpg,.jpeg,.png,.txt,application/pdf,image/jpeg,image/png"
                 onChange={handleContractUpload}
                 className="hidden"
               />

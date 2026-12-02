@@ -11,6 +11,7 @@ import {
   createEmptyGarageState,
   type DocumentKind,
   type GarageState,
+  type VaultDocumentMeta,
   type Vehicle,
 } from '../domain/schemas';
 import {
@@ -25,6 +26,8 @@ import {
 } from '../storage';
 import {
   ingestAndAnalyzeFile,
+  reanalyzeExtractedText,
+  reanalyzeVaultDocument,
   type IngestedDocumentResult,
 } from '../features/vault/documentIngestion';
 
@@ -70,6 +73,11 @@ export interface GarageContextValue {
     file: File,
     hintKind?: DocumentKind
   ) => Promise<IngestedDocumentResult | null>;
+  reanalyzeStoredDocument: (
+    doc: VaultDocumentMeta,
+    hintKind?: DocumentKind
+  ) => Promise<IngestedDocumentResult | null>;
+  changePendingReviewKind: (kind: DocumentKind) => Promise<void>;
   confirmPendingExtraction: (editedEnvelope: AnyExtractionEnvelope) => Promise<void>;
   dismissPendingExtraction: () => void;
   updateState: (updater: (prev: GarageState) => GarageState) => Promise<void>;
@@ -242,11 +250,71 @@ export const GarageProvider: React.FC<{ children: React.ReactNode }> = ({
           filename: file.name,
           result,
         });
+      } else if (result.errorMessage) {
+        showToast(result.errorMessage);
       }
 
       return result;
     },
-    [vault, updateState]
+    [vault, updateState, showToast]
+  );
+
+  const reanalyzeStoredDocument = useCallback(
+    async (
+      doc: VaultDocumentMeta,
+      hintKind?: DocumentKind
+    ): Promise<IngestedDocumentResult | null> => {
+      const result = await reanalyzeVaultDocument({
+        meta: doc,
+        vault,
+        hintKind,
+      });
+      if (!result) return null;
+
+      await updateState((prev) => ({
+        ...prev,
+        vaultDocuments: prev.vaultDocuments.map((d) =>
+          d.id === doc.id ? result.meta : d
+        ),
+      }));
+
+      if (result.envelope) {
+        setPendingReview({
+          vehicleId: doc.vehicleId,
+          filename: doc.originalFilename,
+          result,
+        });
+      } else if (result.errorMessage) {
+        showToast(result.errorMessage);
+      }
+
+      return result;
+    },
+    [vault, updateState, showToast]
+  );
+
+  const changePendingReviewKind = useCallback(
+    async (kind: DocumentKind) => {
+      if (!pendingReview?.result.ocrResult) return;
+      const nextEnvelope = await reanalyzeExtractedText({
+        documentId: pendingReview.result.meta.id,
+        ocrResult: pendingReview.result.ocrResult,
+        kind,
+      });
+      setPendingReview((curr) =>
+        curr
+          ? {
+              ...curr,
+              result: {
+                ...curr.result,
+                meta: { ...curr.result.meta, kind },
+                envelope: nextEnvelope,
+              },
+            }
+          : null
+      );
+    },
+    [pendingReview]
   );
 
   const confirmPendingExtraction = useCallback(
@@ -292,6 +360,8 @@ export const GarageProvider: React.FC<{ children: React.ReactNode }> = ({
       showToast,
       pendingReview,
       ingestDocumentForActiveVehicle,
+      reanalyzeStoredDocument,
+      changePendingReviewKind,
       confirmPendingExtraction,
       dismissPendingExtraction,
       updateState,
@@ -317,6 +387,8 @@ export const GarageProvider: React.FC<{ children: React.ReactNode }> = ({
       showToast,
       pendingReview,
       ingestDocumentForActiveVehicle,
+      reanalyzeStoredDocument,
+      changePendingReviewKind,
       confirmPendingExtraction,
       dismissPendingExtraction,
       updateState,

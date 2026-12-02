@@ -40,6 +40,7 @@ const RootRouter: React.FC = () => {
     errorMessage,
     isLocked,
     pendingReview,
+    changePendingReviewKind,
     confirmPendingExtraction,
     dismissPendingExtraction,
   } = useGarage();
@@ -84,7 +85,9 @@ const RootRouter: React.FC = () => {
         open={Boolean(pendingReview)}
         filename={pendingReview?.filename ?? ''}
         envelope={pendingReview?.result.envelope ?? null}
+        ocrResult={pendingReview?.result.ocrResult ?? null}
         needsOcr={pendingReview?.result.needsOcr ?? false}
+        onChangeKind={(kind) => void changePendingReviewKind(kind)}
         onConfirm={confirmPendingExtraction}
         onStoreOnly={dismissPendingExtraction}
       />

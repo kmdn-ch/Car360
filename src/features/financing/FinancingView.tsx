@@ -152,7 +152,7 @@ export const FinancingView: React.FC = () => {
         <input
           ref={pdfInputRef}
           type="file"
-          accept=".pdf,.txt"
+          accept=".pdf,.jpg,.jpeg,.png,.txt,application/pdf,image/jpeg,image/png"
           onChange={handleUploadPdf}
           className="hidden"
         />

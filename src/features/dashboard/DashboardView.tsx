@@ -4,7 +4,6 @@ import {
   Camera,
   ChevronRight,
   Plus,
-  ShieldAlert,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useGarage } from '../../app/GarageProvider';
@@ -35,8 +34,7 @@ import {
 
 export const DashboardView: React.FC = () => {
   const { t } = useTranslation();
-  const { state, activeVehicle, setActiveTab, updateState, showToast } =
-    useGarage();
+  const { state, activeVehicle, updateState, showToast } = useGarage();
   const [mileageModalOpen, setMileageModalOpen] = useState(false);
   const [newKm, setNewKm] = useState('');
   const [kmNote, setKmNote] = useState('');
@@ -339,21 +337,6 @@ export const DashboardView: React.FC = () => {
           </div>
         </div>
       </section>
-
-      {/* Direct Incident Entry Strip */}
-      <button
-        type="button"
-        onClick={() => setActiveTab('incident')}
-        className="flex w-full items-center justify-between gap-3 rounded-[6px] border border-white/[0.09] border-l-[3px] border-l-rose-500 bg-[#0C1018] px-3.5 py-3 text-left active:bg-white/[0.04] cursor-pointer"
-      >
-        <div className="flex items-center gap-2.5 min-w-0">
-          <ShieldAlert className="h-4 w-4 shrink-0 text-rose-400" />
-          <span className="text-xs font-medium text-slate-100 truncate">
-            {t('dashboard.quickIncidentCta')}
-          </span>
-        </div>
-        <ChevronRight className="h-4 w-4 shrink-0 text-slate-500" />
-      </button>
 
       {/* Hairline Alerts List */}
       <section className="space-y-2">

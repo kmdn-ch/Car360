@@ -370,10 +370,12 @@
     "title": "Coffre-fort documentaire",
     "subtitle": "Tous vos documents sous un seul toit, chiffrés localement (AES-256-GCM) avec extraction locale.",
     "uploadCta": "Importer & analyser un document",
-    "uploadHint": "PDF natif recommandé (police d'assurance, contrat leasing, permis, garantie, facture) · Traitement 100 % sur votre appareil.",
-    "analyzing": "Analyse locale en cours...",
+    "uploadHint": "PDF, JPEG ou PNG (permis, police d'assurance, leasing, garantie, facture) · OCR et analyse 100 % sur votre appareil.",
+    "analyzing": "Analyse locale (PDF / OCR) en cours...",
     "empty": "Aucun document dans le coffre-fort pour ce véhicule.",
     "download": "Ouvrir / Télécharger",
+    "reanalyze": "Ré-analyser",
+    "analysisFailed": "Impossible d'analyser ce document automatiquement. Vous pouvez réessayer ou saisir les données manuellement.",
     "status": {
       "pending": "En attente",
       "extracted_pending_review": "À valider",
@@ -399,7 +401,10 @@
       "applyBtn": "Valider et répartir dans les onglets",
       "storeOnlyBtn": "Archiver le PDF sans importer les champs",
       "coveragesDetected": "{{count}} couverture(s) détectée(s)",
-      "scheduleRowsDetected": "{{count}} ligne(s) d'amortissement extraites"
+      "scheduleRowsDetected": "{{count}} ligne(s) d'amortissement extraites",
+      "documentKindLabel": "Type de document",
+      "rawTextToggle": "Voir le texte extrait (PDF / OCR)",
+      "rawTextEmpty": "Aucun texte lisible n'a pu être extrait de ce fichier. Vérifiez la netteté de la photo ou complétez les champs manuellement."
     }
   },
   "settings": {

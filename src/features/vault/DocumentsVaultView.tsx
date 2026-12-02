@@ -1,11 +1,12 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { Download, FileUp, Trash2 } from 'lucide-react';
+import { Download, FileUp, RefreshCw, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useGarage } from '../../app/GarageProvider';
 import type { DocumentKind, VaultDocumentMeta } from '../../domain/schemas';
 import { primaryBtnClass } from '../../shared/components/FormPrimitives';
 import { triggerBlobDownload } from '../../shared/utils/files';
 import { formatDateDisplay } from '../../shared/utils/format';
+import { DOCUMENT_IMPORT_ACCEPT } from './documentIngestion';
 
 const KIND_FILTERS: ('all' | DocumentKind)[] = [
   'all',
@@ -25,12 +26,14 @@ export const DocumentsVaultView: React.FC = () => {
     vault,
     updateState,
     ingestDocumentForActiveVehicle,
+    reanalyzeStoredDocument,
     showToast,
   } = useGarage();
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [filter, setFilter] = useState<'all' | DocumentKind>('all');
   const [analyzing, setAnalyzing] = useState(false);
+  const [reanalyzingId, setReanalyzingId] = useState<string | null>(null);
 
   const countryCode = state.settings.countryCode;
 
@@ -70,6 +73,18 @@ export const DocumentsVaultView: React.FC = () => {
     }
   };
 
+  const handleReanalyze = async (doc: VaultDocumentMeta) => {
+    setReanalyzingId(doc.id);
+    try {
+      const res = await reanalyzeStoredDocument(doc);
+      if (!res || !res.envelope) {
+        showToast(t('vault.analysisFailed'));
+      }
+    } finally {
+      setReanalyzingId(null);
+    }
+  };
+
   const handleDelete = async (doc: VaultDocumentMeta) => {
     await vault.deleteDocument(doc.id);
     await updateState((prev) => ({
@@ -83,7 +98,7 @@ export const DocumentsVaultView: React.FC = () => {
       <input
         ref={fileInputRef}
         type="file"
-        accept=".pdf,.txt,image/*"
+        accept={DOCUMENT_IMPORT_ACCEPT}
         onChange={handleUpload}
         className="hidden"
       />
@@ -151,6 +166,19 @@ export const DocumentsVaultView: React.FC = () => {
               </div>
 
               <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  disabled={reanalyzingId === doc.id}
+                  onClick={() => void handleReanalyze(doc)}
+                  aria-label={t('vault.reanalyze')}
+                  className="rounded-[4px] border border-white/[0.1] p-1.5 text-slate-300 hover:text-white disabled:opacity-50 cursor-pointer"
+                >
+                  <RefreshCw
+                    className={`h-3.5 w-3.5 ${
+                      reanalyzingId === doc.id ? 'animate-spin' : ''
+                    }`}
+                  />
+                </button>
                 <button
                   type="button"
                   onClick={() => handleDownload(doc)}

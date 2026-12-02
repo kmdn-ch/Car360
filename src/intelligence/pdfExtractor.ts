@@ -1,3 +1,5 @@
+import pdfWorkerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
+import { recognizeSingleImageBytesOffline } from './localOcrEngine';
 import type { DocumentOcrResult, PageTextBlock } from './types';
 
 interface PositionedItem {
@@ -97,8 +99,42 @@ export interface PdfExtractionOutput {
   pageCount: number;
 }
 
+const MAX_OCR_SCANNED_PAGES = 4;
+
+async function renderPdfPageToPngBytes(
+  page: {
+    getViewport: (opts: { scale: number }) => { width: number; height: number };
+    render: (opts: {
+      canvasContext: CanvasRenderingContext2D;
+      viewport: { width: number; height: number };
+      canvas: HTMLCanvasElement;
+    }) => { promise: Promise<void> };
+  },
+  scale = 2.0
+): Promise<Uint8Array | null> {
+  if (typeof document === 'undefined') return null;
+  const viewport = page.getViewport({ scale });
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(viewport.width));
+  canvas.height = Math.max(1, Math.round(viewport.height));
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  await page.render({ canvasContext: ctx, viewport, canvas }).promise;
+
+  const blob = await new Promise<Blob | null>((resolve) => {
+    canvas.toBlob((b) => resolve(b), 'image/png');
+  });
+  if (!blob) return null;
+  return new Uint8Array(await blob.arrayBuffer());
+}
+
 /**
- * Stage 1 offline native PDF text & layout table extractor using Mozilla pdfjs-dist.
+ * Stage 1 offline native PDF text & layout table extractor using Mozilla pdfjs-dist,
+ * with automatic local offline OCR fallback for scanned / image-only PDF pages.
  * Never loads external CDN resources or executes remote fetches.
  */
 export async function extractTextFromPdfBytes(
@@ -111,10 +147,7 @@ export async function extractTextFromPdfBytes(
     typeof Worker !== 'undefined' &&
     !pdfjs.GlobalWorkerOptions.workerSrc
   ) {
-    pdfjs.GlobalWorkerOptions.workerSrc = new URL(
-      'pdfjs-dist/legacy/build/pdf.worker.min.mjs',
-      import.meta.url
-    ).toString();
+    pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
   }
 
   const dataCopy = new Uint8Array(pdfBytes.byteLength);
@@ -131,6 +164,8 @@ export async function extractTextFromPdfBytes(
   const pages: PageTextBlock[] = [];
   const warnings: string[] = [];
   let emptyTextPages = 0;
+  let ocrPagesRun = 0;
+  let usedOcr = false;
 
   try {
     for (let pageNum = 1; pageNum <= doc.numPages; pageNum += 1) {
@@ -150,12 +185,41 @@ export async function extractTextFromPdfBytes(
       }
 
       const rows = clusterItemsIntoRows(positioned);
-      const rawText = rows.map((r) => r.lineText).join('\n');
+      let rawText = rows.map((r) => r.lineText).join('\n');
       const tables = extractTablesFromRows(rows);
 
       if (rawText.trim().length < 25) {
-        emptyTextPages += 1;
-        warnings.push(`page_${pageNum}_low_text_ocr_recommended`);
+        if (
+          typeof window !== 'undefined' &&
+          typeof Worker !== 'undefined' &&
+          typeof document !== 'undefined' &&
+          ocrPagesRun < MAX_OCR_SCANNED_PAGES
+        ) {
+          ocrPagesRun += 1;
+          try {
+            const pngBytes = await renderPdfPageToPngBytes(
+              page as unknown as Parameters<typeof renderPdfPageToPngBytes>[0],
+              2.0
+            );
+            if (pngBytes) {
+              const ocrText = await recognizeSingleImageBytesOffline(
+                pngBytes,
+                'image/png'
+              );
+              if (ocrText.trim().length >= 15) {
+                rawText = ocrText;
+                usedOcr = true;
+              }
+            }
+          } catch {
+            // Keep graceful fallback warning below
+          }
+        }
+
+        if (rawText.trim().length < 25) {
+          emptyTextPages += 1;
+          warnings.push(`page_${pageNum}_low_text_ocr_recommended`);
+        }
       }
 
       pages.push({
@@ -174,7 +238,7 @@ export async function extractTextFromPdfBytes(
   return {
     ocrResult: {
       pages,
-      source: 'pdf_native_text',
+      source: usedOcr ? 'wasm_ocr' : 'pdf_native_text',
       warnings,
     },
     needsOcr,

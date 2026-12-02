@@ -29,6 +29,7 @@ private/
 *.car360backup
 
 # Local AI model weights & binaries (downloaded on-device, never committed)
+public/ocr/
 models/
 *.gguf
 *.ggml

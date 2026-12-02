@@ -2,26 +2,39 @@ import React, { useState } from 'react';
 import { AlertTriangle, Check } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type {
+  DocumentKind,
   FinancingContractExtraction,
   InsurancePolicyExtraction,
   MaintenanceInvoiceExtraction,
   VehicleRegistrationExtraction,
   WarrantyExtraction,
 } from '../../domain/schemas';
-import type { AnyExtractionEnvelope } from '../../intelligence';
+import type { AnyExtractionEnvelope, DocumentOcrResult } from '../../intelligence';
 import {
   Field,
   inputClass,
   primaryBtnClass,
   secondaryBtnClass,
+  selectClass,
 } from '../../shared/components/FormPrimitives';
 import { Modal } from '../../shared/components/Modal';
+
+const REVIEW_KIND_OPTIONS: DocumentKind[] = [
+  'vehicle_registration',
+  'insurance_policy',
+  'financing_contract',
+  'warranty_certificate',
+  'maintenance_invoice',
+  'other',
+];
 
 interface ExtractionReviewModalProps {
   open: boolean;
   filename: string;
   envelope: AnyExtractionEnvelope | null;
+  ocrResult?: DocumentOcrResult | null;
   needsOcr: boolean;
+  onChangeKind?: (kind: DocumentKind) => void;
   onConfirm: (editedEnvelope: AnyExtractionEnvelope) => void;
   onStoreOnly: () => void;
 }
@@ -53,7 +66,9 @@ export const ExtractionReviewModal: React.FC<ExtractionReviewModalProps> = ({
   open,
   filename,
   envelope,
+  ocrResult,
   needsOcr,
+  onChangeKind,
   onConfirm,
   onStoreOnly,
 }) => {
@@ -366,6 +381,13 @@ export const ExtractionReviewModal: React.FC<ExtractionReviewModalProps> = ({
     }
   };
 
+  const extractedRawText = ocrResult
+    ? ocrResult.pages
+        .map((p) => p.rawText.trim())
+        .filter(Boolean)
+        .join('\n\n')
+    : '';
+
   return (
     <Modal
       open={open}
@@ -381,7 +403,34 @@ export const ExtractionReviewModal: React.FC<ExtractionReviewModalProps> = ({
           </div>
         )}
 
+        {onChangeKind && (
+          <Field label={t('vault.review.documentKindLabel')}>
+            <select
+              value={draft.detectedKind}
+              onChange={(e) => onChangeKind(e.target.value as DocumentKind)}
+              className={selectClass}
+            >
+              {REVIEW_KIND_OPTIONS.map((k) => (
+                <option key={k} value={k}>
+                  {t(`vault.kinds.${k}`)}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
+
         {renderFields()}
+
+        {ocrResult && (
+          <details className="rounded-[4px] border border-white/[0.08] bg-[#0A0E16] px-3 py-2 text-xs">
+            <summary className="cursor-pointer select-none text-[11px] font-medium text-slate-400">
+              {t('vault.review.rawTextToggle')}
+            </summary>
+            <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-words font-mono text-[10px] leading-relaxed text-slate-300">
+              {extractedRawText || t('vault.review.rawTextEmpty')}
+            </pre>
+          </details>
+        )}
 
         <div className="space-y-2 pt-2 border-t border-white/[0.08]">
           <button

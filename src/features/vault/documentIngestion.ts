@@ -4,25 +4,117 @@ import {
   HybridSlmIntelligenceEngine,
   buildOcrResultFromPages,
   type AnyExtractionEnvelope,
+  type DocumentOcrResult,
 } from '../../intelligence';
-import {
-  CapacitorLocalSlmRuntime,
-  recognizeImageLocally,
-} from '../../native';
+import { CapacitorLocalSlmRuntime } from '../../native';
 import type { EncryptedDocumentVault } from '../../storage';
 import { readFileAsBytes } from '../../shared/utils/files';
 import { createId } from '../../shared/utils/format';
 
+export const DOCUMENT_IMPORT_ACCEPT =
+  '.pdf,.jpg,.jpeg,.png,.txt,application/pdf,image/jpeg,image/png';
+
 export interface IngestedDocumentResult {
   meta: VaultDocumentMeta;
   envelope: AnyExtractionEnvelope | null;
+  ocrResult: DocumentOcrResult | null;
   needsOcr: boolean;
+  errorMessage?: string;
 }
 
 const nativeSlmEngine = new HybridSlmIntelligenceEngine(
   new CapacitorLocalSlmRuntime()
 );
 const sharedPipeline = new ExtractionPipeline([nativeSlmEngine]);
+
+async function analyzeBytesInternal(params: {
+  documentId: string;
+  filename: string;
+  mimeType: string;
+  bytes: Uint8Array;
+  hintKind?: DocumentKind;
+}): Promise<{
+  envelope: AnyExtractionEnvelope | null;
+  ocrResult: DocumentOcrResult | null;
+  needsOcr: boolean;
+  detectedKind: DocumentKind;
+  extractionStatus: VaultDocumentMeta['extractionStatus'];
+  errorMessage?: string;
+}> {
+  const { documentId, filename, mimeType, bytes, hintKind } = params;
+  const lowerName = filename.toLowerCase();
+  const isPdf = mimeType === 'application/pdf' || lowerName.endsWith('.pdf');
+  const isText = mimeType.startsWith('text/') || lowerName.endsWith('.txt');
+  const isImage =
+    mimeType.startsWith('image/') ||
+    /\.(jpe?g|png|webp|heic)$/i.test(lowerName);
+
+  try {
+    if (isPdf) {
+      const analysis = await sharedPipeline.analyzePdfBytes({
+        documentId,
+        pdfBytes: bytes,
+        hintKind,
+      });
+      return {
+        envelope: analysis.envelope,
+        ocrResult: analysis.ocrResult,
+        needsOcr: analysis.needsOcr,
+        detectedKind: analysis.envelope.detectedKind,
+        extractionStatus: 'extracted_pending_review',
+      };
+    }
+
+    if (isText) {
+      const rawText = new TextDecoder().decode(bytes);
+      const analysis = await sharedPipeline.analyzeOcrResult({
+        documentId,
+        ocrResult: buildOcrResultFromPages([rawText], 'os_ocr'),
+        hintKind,
+      });
+      return {
+        envelope: analysis.envelope,
+        ocrResult: analysis.ocrResult,
+        needsOcr: false,
+        detectedKind: analysis.envelope.detectedKind,
+        extractionStatus: 'extracted_pending_review',
+      };
+    }
+
+    if (isImage) {
+      const analysis = await sharedPipeline.analyzeImageBytes({
+        documentId,
+        imageBytes: bytes,
+        mimeType: mimeType || 'image/jpeg',
+        hintKind,
+      });
+      return {
+        envelope: analysis.envelope,
+        ocrResult: analysis.ocrResult,
+        needsOcr: analysis.needsOcr,
+        detectedKind: analysis.envelope.detectedKind,
+        extractionStatus: 'extracted_pending_review',
+      };
+    }
+
+    return {
+      envelope: null,
+      ocrResult: null,
+      needsOcr: true,
+      detectedKind: hintKind ?? 'other',
+      extractionStatus: 'manual_only',
+    };
+  } catch (err) {
+    return {
+      envelope: null,
+      ocrResult: null,
+      needsOcr: true,
+      detectedKind: hintKind ?? 'other',
+      extractionStatus: 'failed',
+      errorMessage: err instanceof Error ? err.message : 'Extraction failed',
+    };
+  }
+}
 
 export async function ingestAndAnalyzeFile(params: {
   file: File;
@@ -42,76 +134,80 @@ export async function ingestAndAnalyzeFile(params: {
     mimeType
   );
 
-  const lowerName = file.name.toLowerCase();
-  const isPdf = mimeType === 'application/pdf' || lowerName.endsWith('.pdf');
-  const isText = mimeType.startsWith('text/') || lowerName.endsWith('.txt');
-  const isImage =
-    mimeType.startsWith('image/') ||
-    /\.(jpe?g|png|webp|heic)$/i.test(lowerName);
-
-  let envelope: AnyExtractionEnvelope | null = null;
-  let needsOcr = false;
-  let detectedKind: DocumentKind = hintKind ?? 'other';
-  let extractionStatus: VaultDocumentMeta['extractionStatus'] = 'manual_only';
-
-  try {
-    if (isPdf) {
-      const analysis = await sharedPipeline.analyzePdfBytes({
-        documentId,
-        pdfBytes: bytes,
-        hintKind,
-      });
-      envelope = analysis.envelope;
-      needsOcr = analysis.needsOcr;
-      detectedKind = analysis.envelope.detectedKind;
-      extractionStatus = 'extracted_pending_review';
-    } else if (isText) {
-      const rawText = new TextDecoder().decode(bytes);
-      const analysis = await sharedPipeline.analyzeOcrResult({
-        documentId,
-        ocrResult: buildOcrResultFromPages([rawText], 'os_ocr'),
-        hintKind,
-      });
-      envelope = analysis.envelope;
-      detectedKind = analysis.envelope.detectedKind;
-      extractionStatus = 'extracted_pending_review';
-    } else if (isImage) {
-      const nativeOcr = await recognizeImageLocally(bytes, mimeType);
-      if (nativeOcr) {
-        const analysis = await sharedPipeline.analyzeOcrResult({
-          documentId,
-          ocrResult: nativeOcr,
-          hintKind,
-        });
-        envelope = analysis.envelope;
-        detectedKind = analysis.envelope.detectedKind;
-        extractionStatus = 'extracted_pending_review';
-      } else {
-        needsOcr = true;
-        extractionStatus = 'manual_only';
-      }
-    } else {
-      needsOcr = true;
-      extractionStatus = 'manual_only';
-    }
-  } catch {
-    extractionStatus = 'failed';
-  }
+  const analyzed = await analyzeBytesInternal({
+    documentId,
+    filename: file.name,
+    mimeType,
+    bytes,
+    hintKind,
+  });
 
   const meta: VaultDocumentMeta = {
     id: documentId,
     vehicleId,
-    kind: detectedKind,
+    kind: analyzed.detectedKind,
     title: file.name.replace(/\.[^.]+$/, '') || file.name,
     originalFilename: file.name,
     mimeType,
     sizeBytes,
     sha256,
-    extractionStatus,
+    extractionStatus: analyzed.extractionStatus,
     linkedEntityIds: [],
     createdAt: nowIso,
     updatedAt: nowIso,
   };
 
-  return { meta, envelope, needsOcr };
+  return {
+    meta,
+    envelope: analyzed.envelope,
+    ocrResult: analyzed.ocrResult,
+    needsOcr: analyzed.needsOcr,
+    errorMessage: analyzed.errorMessage,
+  };
+}
+
+export async function reanalyzeExtractedText(params: {
+  documentId: string;
+  ocrResult: DocumentOcrResult;
+  kind: DocumentKind;
+}): Promise<AnyExtractionEnvelope> {
+  const res = await sharedPipeline.analyzeOcrResult({
+    documentId: params.documentId,
+    ocrResult: params.ocrResult,
+    hintKind: params.kind,
+  });
+  return res.envelope;
+}
+
+export async function reanalyzeVaultDocument(params: {
+  meta: VaultDocumentMeta;
+  vault: EncryptedDocumentVault;
+  hintKind?: DocumentKind;
+}): Promise<IngestedDocumentResult | null> {
+  const decrypted = await params.vault.getDocument(
+    params.meta.id,
+    params.meta.sha256
+  );
+  if (!decrypted) return null;
+
+  const analyzed = await analyzeBytesInternal({
+    documentId: params.meta.id,
+    filename: params.meta.originalFilename,
+    mimeType: decrypted.mimeType,
+    bytes: decrypted.bytes,
+    hintKind: params.hintKind,
+  });
+
+  return {
+    meta: {
+      ...params.meta,
+      kind: analyzed.detectedKind,
+      extractionStatus: analyzed.extractionStatus,
+      updatedAt: new Date().toISOString(),
+    },
+    envelope: analyzed.envelope,
+    ocrResult: analyzed.ocrResult,
+    needsOcr: analyzed.needsOcr,
+    errorMessage: analyzed.errorMessage,
+  };
 }
