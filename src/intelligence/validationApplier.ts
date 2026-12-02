@@ -22,7 +22,8 @@ function markDocumentValidated(
   state: GarageState,
   documentId: string,
   entityId: string,
-  nowIso: string
+  nowIso: string,
+  kind?: GarageState['vaultDocuments'][number]['kind']
 ): GarageState['vaultDocuments'] {
   return state.vaultDocuments.map((doc) => {
     if (doc.id !== documentId) return doc;
@@ -31,6 +32,7 @@ function markDocumentValidated(
       : [...doc.linkedEntityIds, entityId];
     return {
       ...doc,
+      kind: kind ?? doc.kind,
       extractionStatus: 'validated' as const,
       linkedEntityIds,
       updatedAt: nowIso,
@@ -98,7 +100,8 @@ function applyVehicleRegistration(
         state,
         documentId,
         vehicleId,
-        nowIso
+        nowIso,
+        'vehicle_registration'
       ),
     },
   };
@@ -175,7 +178,8 @@ function applyInsurancePolicy(
         state,
         documentId,
         policyId,
-        nowIso
+        nowIso,
+        'insurance_policy'
       ),
     },
   };
@@ -188,50 +192,73 @@ function applyFinancingContract(
   payload: FinancingContractExtraction,
   nowIso: string
 ): { state: GarageState; createdOrUpdatedEntityId: string } {
-  const contractId = createDeterministicEntityId('fin', documentId);
+  const existing = state.financingContracts.find(
+    (c) => c.vehicleId === vehicleId
+  );
+  const contractId = existing?.id ?? createDeterministicEntityId('fin', documentId);
   const todayIso = nowIso.slice(0, 10);
+
+  const extractedRows = payload.amortizationSchedule.rows.map((r) => ({
+    ...r,
+    source: 'extracted' as const,
+  }));
+
+  const mergedDocIds = existing
+    ? existing.documentIds.includes(documentId)
+      ? existing.documentIds
+      : [...existing.documentIds, documentId]
+    : [documentId];
 
   const contract: FinancingContract = {
     id: contractId,
     vehicleId,
-    type: payload.financingType.value ?? 'leasing',
-    lenderName: payload.lenderName.value ?? undefined,
-    contractNumber: payload.contractNumber.value ?? undefined,
-    lenderPhone: payload.lenderPhone.value ?? undefined,
-    lenderEmail: payload.lenderEmail.value ?? undefined,
-    dealerName: payload.dealerName.value ?? undefined,
-    currency: payload.currency.value ?? state.settings.currency,
-    signatureDate: payload.signatureDate.value ?? undefined,
-    startDate: payload.startDate.value ?? todayIso,
-    endDate: payload.endDate.value ?? undefined,
-    durationMonths: payload.durationMonths.value ?? undefined,
-    netVehiclePrice: payload.netVehiclePrice.value ?? undefined,
-    downPayment: payload.downPayment.value ?? 0,
-    securityDeposit: payload.securityDeposit.value ?? 0,
-    monthlyPayment: payload.monthlyPayment.value ?? 0,
-    nominalRatePct: payload.nominalRatePct.value ?? undefined,
-    effectiveRatePct: payload.effectiveRatePct.value ?? undefined,
-    residualValue: payload.residualValue.value ?? undefined,
-    annualKmAllowance: payload.annualKmAllowance.value ?? undefined,
-    excessKmFee: payload.excessKmFee.value ?? undefined,
+    type: payload.financingType.value ?? existing?.type ?? 'leasing',
+    lenderName: payload.lenderName.value ?? existing?.lenderName,
+    contractNumber: payload.contractNumber.value ?? existing?.contractNumber,
+    lenderPhone: payload.lenderPhone.value ?? existing?.lenderPhone,
+    lenderEmail: payload.lenderEmail.value ?? existing?.lenderEmail,
+    dealerName: payload.dealerName.value ?? existing?.dealerName,
+    currency:
+      payload.currency.value ?? existing?.currency ?? state.settings.currency,
+    signatureDate: payload.signatureDate.value ?? existing?.signatureDate,
+    startDate: payload.startDate.value ?? existing?.startDate ?? todayIso,
+    endDate: payload.endDate.value ?? existing?.endDate,
+    durationMonths: payload.durationMonths.value ?? existing?.durationMonths,
+    netVehiclePrice: payload.netVehiclePrice.value ?? existing?.netVehiclePrice,
+    downPayment: payload.downPayment.value ?? existing?.downPayment ?? 0,
+    securityDeposit:
+      payload.securityDeposit.value ?? existing?.securityDeposit ?? 0,
+    monthlyPayment:
+      payload.monthlyPayment.value ?? existing?.monthlyPayment ?? 0,
+    nominalRatePct: payload.nominalRatePct.value ?? existing?.nominalRatePct,
+    effectiveRatePct:
+      payload.effectiveRatePct.value ?? existing?.effectiveRatePct,
+    residualValue: payload.residualValue.value ?? existing?.residualValue,
+    annualKmAllowance:
+      payload.annualKmAllowance.value ?? existing?.annualKmAllowance,
+    excessKmFee: payload.excessKmFee.value ?? existing?.excessKmFee,
     earlyTerminationNoticeDays:
-      payload.earlyTerminationNoticeDays.value ?? undefined,
+      payload.earlyTerminationNoticeDays.value ??
+      existing?.earlyTerminationNoticeDays,
     damageNotificationThreshold:
-      payload.damageNotificationThreshold.value ?? undefined,
-    includedOptions: payload.includedOptions.value ?? [],
-    amortizationSchedule: payload.amortizationSchedule.rows.map((r) => ({
-      ...r,
-      source: 'extracted' as const,
-    })),
-    documentIds: [documentId],
-    createdAt: nowIso,
+      payload.damageNotificationThreshold.value ??
+      existing?.damageNotificationThreshold,
+    includedOptions:
+      payload.includedOptions.value && payload.includedOptions.value.length > 0
+        ? payload.includedOptions.value
+        : (existing?.includedOptions ?? []),
+    amortizationSchedule:
+      extractedRows.length > 0
+        ? extractedRows
+        : (existing?.amortizationSchedule ?? []),
+    documentIds: mergedDocIds,
+    createdAt: existing?.createdAt ?? nowIso,
     updatedAt: nowIso,
   };
 
-  const financingContracts = [
-    ...state.financingContracts.filter((c) => c.id !== contractId),
-    contract,
-  ];
+  const financingContracts = existing
+    ? state.financingContracts.map((c) => (c.id === contractId ? contract : c))
+    : [...state.financingContracts, contract];
 
   return {
     createdOrUpdatedEntityId: contractId,
@@ -242,7 +269,8 @@ function applyFinancingContract(
         state,
         documentId,
         contractId,
-        nowIso
+        nowIso,
+        'financing_contract'
       ),
     },
   };

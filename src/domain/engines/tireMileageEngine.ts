@@ -33,6 +33,37 @@ export function getDefaultTireLifespanKm(season: TireSeason): number {
 }
 
 /**
+ * Ensures that if a vehicle has a mounted tire set created before any TireChange
+ * was logged (without a recorded baseline odometer), its baseline is anchored to
+ * `previousVehicleMileageKm` right before the odometer changes.
+ * Result: adding +100 km or +1500 km to the car ALWAYS adds +100 / +1500 km to the mounted tires.
+ */
+export function ensureMountedTireBaseline(params: {
+  tireSets: TireSet[];
+  tireChanges: TireChange[];
+  vehicleId: string;
+  previousVehicleMileageKm: number;
+}): TireSet[] {
+  const { tireSets, tireChanges, vehicleId, previousVehicleMileageKm } = params;
+  const hasVehicleChanges = tireChanges.some((c) => c.vehicleId === vehicleId);
+  if (hasVehicleChanges) return tireSets;
+
+  return tireSets.map((set) => {
+    if (
+      set.vehicleId === vehicleId &&
+      set.isMounted &&
+      set.mountedAtOdometerKm === undefined
+    ) {
+      return {
+        ...set,
+        mountedAtOdometerKm: previousVehicleMileageKm,
+      };
+    }
+    return set;
+  });
+}
+
+/**
  * Computes the adjustment offset needed so that a tire set's displayed total
  * equals `targetTotalKm` while preserving automatic accumulation for future km.
  */

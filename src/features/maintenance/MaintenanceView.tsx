@@ -12,6 +12,7 @@ import { useGarage } from '../../app/GarageProvider';
 import {
   computeTireMileageAdjustment,
   computeTireSetWearStats,
+  ensureMountedTireBaseline,
   getDefaultTireLifespanKm,
 } from '../../domain/engines';
 import type {
@@ -197,6 +198,15 @@ export const MaintenanceView: React.FC = () => {
 
     await updateState((prev) => ({
       ...prev,
+      tireSets:
+        entry.odometerKm > activeVehicle.currentMileageKm
+          ? ensureMountedTireBaseline({
+              tireSets: prev.tireSets,
+              tireChanges: prev.tireChanges,
+              vehicleId: activeVehicle.id,
+              previousVehicleMileageKm: activeVehicle.currentMileageKm,
+            })
+          : prev.tireSets,
       vehicles: prev.vehicles.map((v) =>
         v.id === activeVehicle.id && entry.odometerKm > v.currentMileageKm
           ? {

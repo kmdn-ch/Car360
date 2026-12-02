@@ -271,4 +271,103 @@ describe('Stage 1 PDF binary extraction + Stage 2A deterministic parsers', () =>
       '+41 58 000 05 55'
     );
   });
+
+  it('auto-classifies standalone date-first leasing amortization table with space-separated thousands, infers contract fields, and merges into existing financing', async () => {
+    const standaloneTable = `
+      Échéancier de remboursement — Leasing Véhicule
+      Organisme de financement : AlpinLease Bank AG
+      Date        Mensualité   Capital restant   Valeur de rachat
+      01.03.2026  589.00       38 400.00         39 550.00
+      01.04.2026  589.00       37 920.00         39 040.00
+      01.05.2026  589.00       37 438.00         38 525.00
+      01.06.2026  589.00       36 954.00         38 010.00
+      01.07.2026  589.00       36 468.00         37 490.00
+      01.08.2026  589.00       35 980.00         36 970.00
+    `;
+
+    const pipeline = new ExtractionPipeline();
+    const analysis = await pipeline.analyzeOcrResult({
+      documentId: 'doc-amort-only',
+      ocrResult: buildOcrResultFromPages([standaloneTable]),
+    });
+
+    expect(analysis.envelope.detectedKind).toBe('financing_contract');
+    const payload = analysis.envelope.payload as FinancingContractExtraction;
+    expect(payload.lenderName.value).toBe('AlpinLease Bank AG');
+    expect(payload.monthlyPayment.value).toBe(589);
+    expect(payload.durationMonths.value).toBe(6);
+    expect(payload.startDate.value).toBe('2026-03-01');
+    expect(payload.endDate.value).toBe('2026-08-01');
+    expect(payload.residualValue.value).toBe(35980);
+    expect(payload.amortizationSchedule.rows).toHaveLength(6);
+    expect(payload.amortizationSchedule.rows[0]?.remainingBalance).toBe(38400);
+    expect(payload.amortizationSchedule.rows[0]?.earlyBuyoutValue).toBe(39550);
+
+    // Verify merging into an existing FinancingContract instead of creating a hidden duplicate
+    const nowIso = '2026-12-03T00:00:00.000Z';
+    const baseState = createEmptyGarageState({ countryCode: 'CH', currency: 'CHF' });
+    const withManualContract = {
+      ...baseState,
+      financingContracts: [
+        {
+          id: 'fin-existing',
+          vehicleId: 'veh-1',
+          type: 'leasing' as const,
+          lenderName: 'AlpinLease Bank AG',
+          currency: 'CHF',
+          startDate: '2026-03-01',
+          downPayment: 4000,
+          securityDeposit: 0,
+          monthlyPayment: 0,
+          includedOptions: [],
+          amortizationSchedule: [],
+          documentIds: [],
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        },
+      ],
+    };
+
+    const merged = applyValidatedExtractionToGarage({
+      state: withManualContract,
+      vehicleId: 'veh-1',
+      envelope: analysis.envelope,
+      nowIso,
+    }).nextState;
+
+    expect(merged.financingContracts).toHaveLength(1);
+    expect(merged.financingContracts[0]?.id).toBe('fin-existing');
+    expect(merged.financingContracts[0]?.monthlyPayment).toBe(589);
+    expect(merged.financingContracts[0]?.durationMonths).toBe(6);
+    expect(merged.financingContracts[0]?.downPayment).toBe(4000);
+    expect(merged.financingContracts[0]?.amortizationSchedule).toHaveLength(6);
+  });
+
+  it('extracts EU Carte Grise P.3 fuel code, OCR-spaced VIN and plate number', async () => {
+    const frenchCarteGrise = `
+      CERTIFICAT D'IMMATRICULATION
+      A AB 456 CD
+      B 15/04/2024
+      D.1 AlpinDemo
+      D.3 E-Tourer Pro
+      E WVW ZZZ 3CZ WE 123456
+      P.2 150 kW
+      P.3 EL
+    `;
+
+    const pipeline = new ExtractionPipeline();
+    const analysis = await pipeline.analyzeOcrResult({
+      documentId: 'doc-cg-fr',
+      ocrResult: buildOcrResultFromPages([frenchCarteGrise]),
+    });
+
+    expect(analysis.envelope.detectedKind).toBe('vehicle_registration');
+    const payload = analysis.envelope.payload as VehicleRegistrationExtraction;
+    expect(payload.plateNumber.value).toBe('AB-456-CD');
+    expect(payload.vin.value).toBe('WVWZZZ3CZWE123456');
+    expect(payload.fuelType.value).toBe('ev');
+    expect(payload.make.value).toBe('AlpinDemo');
+    expect(payload.model.value).toBe('E-Tourer Pro');
+    expect(payload.powerKw.value).toBe(150);
+  });
 });

@@ -13,25 +13,61 @@ function detectFuelType(text: string): FuelType | null {
   if (/hybride\s*rechargeable|plug-?in\s*hybrid|\bphev\b/.test(lower)) {
     return 'phev';
   }
-  if (/hybride|hybrid|essence\/[ée]lectrique|benzin\/elektro/.test(lower)) {
+  if (
+    /hybride|hybrid|essence\/[ée]lectrique|benzin\/elektro|diesel\/[ée]lectrique/.test(
+      lower
+    )
+  ) {
     return 'hybrid';
   }
   if (/[ée]lectrique|elektro|electric|\bbev\b|\bev\b/.test(lower)) {
     return 'ev';
   }
-  if (/\bdiesel\b|\bgazole\b/.test(lower)) {
+  if (/\bdiesel\b|\bgazole\b|\bgasoil\b/.test(lower)) {
     return 'diesel';
   }
-  if (/essence|benzin|petrol|sans plomb/.test(lower)) {
+  if (/essence|benzin|petrol|sans\s*plomb/.test(lower)) {
     return 'petrol';
   }
-  if (/hydrog[èe]ne|hydrogen/.test(lower)) {
+  if (/hydrog[èe]ne|hydrogen|\bh2\b/.test(lower)) {
     return 'hydrogen';
   }
   if (/\bgpl\b|\blpg\b/.test(lower)) {
     return 'lpg';
   }
   return null;
+}
+
+/**
+ * Maps official French/EU P.3 energy codes on Carte Grise (e.g. "P.3 ES", "P.3 GO", "P.3 EL").
+ */
+function detectEuP3FuelCode(line: string): FuelType | null {
+  const m = line.match(
+    /(?:P\.3(?:\s*(?:carburant|[ée]nergie))?|[ée]nergie|carburant)\s*[:.]?\s*\b(ES|GO|EL|EE|EH|GH|GL|EG|GP|FE|H2)\b/i
+  );
+  if (!m?.[1]) return null;
+  switch (m[1].toUpperCase()) {
+    case 'ES':
+    case 'FE':
+      return 'petrol';
+    case 'GO':
+      return 'diesel';
+    case 'EL':
+      return 'ev';
+    case 'EE':
+    case 'GL':
+      return 'phev';
+    case 'EH':
+    case 'GH':
+      return 'hybrid';
+    case 'EG':
+    case 'GP':
+      return 'lpg';
+    case 'H2':
+      return 'hydrogen';
+    default:
+      return null;
+  }
 }
 
 /**
@@ -53,10 +89,14 @@ export function parseVehicleRegistration(
   let displacementCc = emptyField<number>();
 
   for (const page of ocr.pages) {
-    const lines = page.rawText.split(/\r?\n/);
+    const lines = page.rawText
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
 
-    for (const line of lines) {
-      const trimmed = line.trim();
+    for (let idx = 0; idx < lines.length; idx += 1) {
+      const trimmed = lines[idx] ?? '';
+      const nextLine = lines[idx + 1];
       if (!trimmed) continue;
 
       if (!plateNumber.value) {
@@ -67,7 +107,12 @@ export function parseVehicleRegistration(
       }
 
       if (!vin.value) {
-        const v = extractVin(trimmed);
+        const v =
+          extractVin(trimmed) ??
+          (/(?:ch[âa]ssis|vin|fahrgestell|champ\s*23|\bE\b)/i.test(trimmed) &&
+          nextLine
+            ? extractVin(`${trimmed} ${nextLine}`)
+            : null);
         if (v) {
           vin = makeField(v, 0.96, page.pageNumber, trimmed);
         }
@@ -105,8 +150,14 @@ export function parseVehicleRegistration(
 
       // First registration date (EU code B or CH field 36)
       if (!firstRegistrationDate.value) {
-        if (/(?:1[èe]re\s+mise\s+en\s+circulation|erste\s+inverkehrsetzung|champ\s*36|\b36\b|\bB\b.*mise)/i.test(trimmed)) {
-          const d = parseFlexibleDate(trimmed);
+        if (
+          /(?:1[èe]re\s+mise\s+en\s+circulation|erste\s+inverkehrsetzung|champ\s*36|\b36\b|\bB\b.*mise)/i.test(
+            trimmed
+          )
+        ) {
+          const d =
+            parseFlexibleDate(trimmed) ??
+            (nextLine ? parseFlexibleDate(nextLine) : null);
           if (d) {
             firstRegistrationDate = makeField(d, 0.93, page.pageNumber, trimmed);
           }
@@ -115,31 +166,53 @@ export function parseVehicleRegistration(
 
       // Swiss registration serial (N° matricule / Stammnummer, field 18)
       if (!registrationSerial.value) {
-        const mat = trimmed.match(/(?:matricule|stammnummer|champ\s*18|\b18\b)\s*[:.]?\s*(\d{3}[.\s]\d{3}[.\s]\d{3})/i);
+        const mat = trimmed.match(
+          /(?:matricule|stammnummer|champ\s*18|\b18\b)\s*[:.]?\s*(\d{3}[.\s]\d{3}[.\s]\d{3})/i
+        );
         if (mat?.[1]) {
-          registrationSerial = makeField(mat[1].trim(), 0.92, page.pageNumber, trimmed);
+          registrationSerial = makeField(
+            mat[1].trim(),
+            0.92,
+            page.pageNumber,
+            trimmed
+          );
         }
       }
 
       // Color (field 26)
       if (!color.value) {
-        const col = trimmed.match(/(?:couleur|farbe|champ\s*26|\b26\b)\s*[:.]?\s*([A-Za-zÀ-ÿ -]{3,40})/i);
+        const col = trimmed.match(
+          /(?:couleur|farbe|champ\s*26|\b26\b)\s*[:.]?\s*([A-Za-zÀ-ÿ -]{3,40})/i
+        );
         if (col?.[1]) {
           color = makeField(col[1].trim(), 0.84, page.pageNumber, trimmed);
         }
       }
 
-      // Fuel type (EU P.3 / Carburant / Énergie)
-      if (!fuelType.value && /(?:carburant|[ée]nergie|treibstoff|antrieb|P\.3|motorisation)/i.test(trimmed)) {
-        const detected = detectFuelType(trimmed);
-        if (detected) {
-          fuelType = makeField(detected, 0.88, page.pageNumber, trimmed);
+      // Fuel type (EU P.3 codes or labeled line)
+      if (!fuelType.value) {
+        const p3 = detectEuP3FuelCode(trimmed);
+        if (p3) {
+          fuelType = makeField(p3, 0.92, page.pageNumber, trimmed);
+        } else if (
+          /(?:carburant|[ée]nergie|treibstoff|antrieb|P\.3|motorisation|propulsion)/i.test(
+            trimmed
+          )
+        ) {
+          const detected =
+            detectFuelType(trimmed) ??
+            (nextLine ? detectFuelType(nextLine) : null);
+          if (detected) {
+            fuelType = makeField(detected, 0.88, page.pageNumber, trimmed);
+          }
         }
       }
 
       // Power kW (EU P.2 / CH field 76)
       if (!powerKw.value) {
-        const kw = trimmed.match(/(?:puissance|leistung|P\.2|\b76\b)[^0-9]{0,20}(\d{2,4}(?:[.,]\d)?)\s*kW/i);
+        const kw = trimmed.match(
+          /(?:puissance|leistung|P\.2|\b76\b)[^0-9]{0,20}(\d{2,4}(?:[.,]\d)?)\s*kW/i
+        );
         if (kw?.[1]) {
           powerKw = makeField(
             Number.parseFloat(kw[1].replace(',', '.')),
@@ -152,7 +225,9 @@ export function parseVehicleRegistration(
 
       // Displacement cc (EU P.1 / CH field 37)
       if (!displacementCc.value) {
-        const cc = trimmed.match(/(?:cylindr[ée]e|hubraum|P\.1|\b37\b)[^0-9]{0,20}(\d{3,4})\s*(?:cm3|cm³|cc)?/i);
+        const cc = trimmed.match(
+          /(?:cylindr[ée]e|hubraum|P\.1|\b37\b)[^0-9]{0,20}(\d{3,4})\s*(?:cm3|cm³|cc)?/i
+        );
         if (cc?.[1]) {
           displacementCc = makeField(
             Number.parseInt(cc[1], 10),
@@ -162,6 +237,15 @@ export function parseVehicleRegistration(
           );
         }
       }
+    }
+  }
+
+  // Document-level fallback for fuelType (e.g. Swiss permis where "Essence" / "Électrique" stands alone)
+  if (!fuelType.value) {
+    const fullText = ocr.pages.map((p) => p.rawText).join('\n');
+    const fallbackFuel = detectFuelType(fullText);
+    if (fallbackFuel) {
+      fuelType = makeField(fallbackFuel, 0.78, 1);
     }
   }
 

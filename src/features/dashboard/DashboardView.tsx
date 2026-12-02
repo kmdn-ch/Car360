@@ -14,7 +14,9 @@ import {
 } from '../vehicles/vehiclePhoto';
 import {
   computeMileageMetrics,
+  computeTireSetWearStats,
   computeVehicleAlerts,
+  ensureMountedTireBaseline,
 } from '../../domain/engines';
 import {
   Field,
@@ -72,6 +74,22 @@ export const DashboardView: React.FC = () => {
         : undefined,
     [state.tireSets, activeVehicle]
   );
+
+  const mountedTireKm = useMemo(() => {
+    if (!activeVehicle || !mountedTireSet) return null;
+    const vehicleSets = state.tireSets.filter(
+      (s) => s.vehicleId === activeVehicle.id
+    );
+    const vehicleChanges = state.tireChanges.filter(
+      (c) => c.vehicleId === activeVehicle.id
+    );
+    const stats = computeTireSetWearStats({
+      tireSets: vehicleSets,
+      tireChanges: vehicleChanges,
+      currentVehicleMileageKm: activeVehicle.currentMileageKm,
+    });
+    return stats[mountedTireSet.id]?.totalKm ?? 0;
+  }, [activeVehicle, mountedTireSet, state.tireSets, state.tireChanges]);
 
   const mileageMetrics = useMemo(() => {
     if (!activeVehicle) return null;
@@ -142,6 +160,12 @@ export const DashboardView: React.FC = () => {
 
     await updateState((prev) => ({
       ...prev,
+      tireSets: ensureMountedTireBaseline({
+        tireSets: prev.tireSets,
+        tireChanges: prev.tireChanges,
+        vehicleId: activeVehicle.id,
+        previousVehicleMileageKm: activeVehicle.currentMileageKm,
+      }),
       vehicles: prev.vehicles.map((v) =>
         v.id === activeVehicle.id
           ? {
@@ -326,6 +350,11 @@ export const DashboardView: React.FC = () => {
           <div className="mt-1 text-xs font-semibold truncate">
             {mountedTireSet ? mountedTireSet.name : '—'}
           </div>
+          {mountedTireSet && mountedTireKm !== null && (
+            <div className="mt-0.5 text-[11px] text-slate-400 tabular-nums">
+              {formatNumber(mountedTireKm, countryCode)} {t('common.km')}
+            </div>
+          )}
         </div>
 
         <div className="p-3.5">

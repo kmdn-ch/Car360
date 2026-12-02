@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Camera, ChevronDown, ChevronUp, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useGarage } from '../../app/GarageProvider';
+import { ensureMountedTireBaseline } from '../../domain/engines';
 import {
   VehicleSchema,
   VIN_REGEX,
@@ -166,6 +167,14 @@ export const VehicleEditModal: React.FC<VehicleEditModalProps> = ({
 
     await updateState((prev) => ({
       ...prev,
+      tireSets: mileageChanged
+        ? ensureMountedTireBaseline({
+            tireSets: prev.tireSets,
+            tireChanges: prev.tireChanges,
+            vehicleId: vehicle.id,
+            previousVehicleMileageKm: vehicle.currentMileageKm,
+          })
+        : prev.tireSets,
       vehicles: prev.vehicles.map((v) =>
         v.id === vehicle.id ? parsed.data : v
       ),

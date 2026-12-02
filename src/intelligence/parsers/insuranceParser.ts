@@ -253,9 +253,16 @@ export function parseInsurancePolicy(
         }
       }
 
-      // Premiums
-      if (!annualPremium.value && /prime\s+(?:annuelle|totale)|jahrespr[äa]mie|annual\s+premium/i.test(line)) {
-        const m = line.match(/(?:CHF|EUR|Fr\.?|€)\s*([\d'’.,\s]+(?:–|-)?)|([\d'’.,]+)\s*(?:CHF|EUR|€)/i);
+      // Premiums (supports Swiss 1'420.00 and French space-separated 1 420,00)
+      if (
+        !annualPremium.value &&
+        /prime\s+(?:annuelle|totale)|cotisation\s+annuelle|jahrespr[äa]mie|annual\s+premium/i.test(
+          line
+        )
+      ) {
+        const m = line.match(
+          /(?:CHF|EUR|Fr\.?|€)\s*(\d{1,3}(?:['’ ]\d{3})+(?:[.,]\d{1,2})?(?:[–-])?|\d+(?:[.,]\d{1,2})?(?:[–-])?)|(\d{1,3}(?:['’ ]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)\s*(?:CHF|EUR|€)/i
+        );
         const rawAmt = m?.[1] ?? m?.[2];
         if (rawAmt) {
           const amt = parseAmount(rawAmt);
@@ -265,8 +272,15 @@ export function parseInsurancePolicy(
         }
       }
 
-      if (!monthlyPremium.value && /mensualit[ée]|prime\s+mensuelle|par\s+mois|monatspr[äa]mie|monthly\s+premium/i.test(line)) {
-        const m = line.match(/(?:CHF|EUR|Fr\.?|€)\s*([\d'’.,\s]+(?:–|-)?)|([\d'’.,]+)\s*(?:CHF|EUR|€)/i);
+      if (
+        !monthlyPremium.value &&
+        /mensualit[ée]|prime\s+mensuelle|cotisation\s+mensuelle|par\s+mois|monatspr[äa]mie|monthly\s+premium/i.test(
+          line
+        )
+      ) {
+        const m = line.match(
+          /(?:CHF|EUR|Fr\.?|€)\s*(\d{1,3}(?:['’ ]\d{3})+(?:[.,]\d{1,2})?(?:[–-])?|\d+(?:[.,]\d{1,2})?(?:[–-])?)|(\d{1,3}(?:['’ ]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)\s*(?:CHF|EUR|€)/i
+        );
         const rawAmt = m?.[1] ?? m?.[2];
         if (rawAmt) {
           const amt = parseAmount(rawAmt);

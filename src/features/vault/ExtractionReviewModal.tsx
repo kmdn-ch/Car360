@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import type {
   DocumentKind,
   FinancingContractExtraction,
+  FuelType,
   InsurancePolicyExtraction,
   MaintenanceInvoiceExtraction,
   VehicleRegistrationExtraction,
@@ -18,6 +19,17 @@ import {
   selectClass,
 } from '../../shared/components/FormPrimitives';
 import { Modal } from '../../shared/components/Modal';
+
+const FUEL_OPTIONS: FuelType[] = [
+  'petrol',
+  'diesel',
+  'hybrid',
+  'phev',
+  'ev',
+  'lpg',
+  'hydrogen',
+  'other',
+];
 
 const REVIEW_KIND_OPTIONS: DocumentKind[] = [
   'vehicle_registration',
@@ -143,6 +155,38 @@ export const ExtractionReviewModal: React.FC<ExtractionReviewModalProps> = ({
                 />
               </Field>
             </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              <Field label={t('insurance.form.startDate')}>
+                <input
+                  type="date"
+                  className={inputClass}
+                  value={p.startDate.value ?? ''}
+                  onChange={(e) =>
+                    updateIns({
+                      startDate: {
+                        ...p.startDate,
+                        value: e.target.value || null,
+                      },
+                    })
+                  }
+                />
+              </Field>
+              <Field label={t('insurance.form.endDate')}>
+                <input
+                  type="date"
+                  className={inputClass}
+                  value={p.endDate.value ?? ''}
+                  onChange={(e) =>
+                    updateIns({
+                      endDate: {
+                        ...p.endDate,
+                        value: e.target.value || null,
+                      },
+                    })
+                  }
+                />
+              </Field>
+            </div>
             <Field label={t('insurance.form.claimsPhone')}>
               <input
                 type="tel"
@@ -158,10 +202,31 @@ export const ExtractionReviewModal: React.FC<ExtractionReviewModalProps> = ({
                 }
               />
             </Field>
-            <div className="border-t border-white/[0.08] pt-2.5 text-xs text-slate-400">
-              {t('vault.review.coveragesDetected', {
-                count: p.coverages.length,
-              })}
+            <div className="border-t border-white/[0.08] pt-2.5 space-y-1.5 text-xs text-slate-400">
+              <div>
+                {t('vault.review.coveragesDetected', {
+                  count: p.coverages.length,
+                })}
+              </div>
+              {p.coverages.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {p.coverages.map((cov, idx) => (
+                    <span
+                      key={`${cov.category}-${idx}`}
+                      className={`rounded-[4px] border px-2 py-0.5 text-[10px] ${
+                        cov.isCovered
+                          ? 'border-white/[0.12] bg-[#0E131E] text-slate-200'
+                          : 'border-rose-500/30 bg-rose-500/10 text-rose-300'
+                      }`}
+                    >
+                      {cov.label}
+                      {cov.deductibleAmount !== null
+                        ? ` (${cov.deductibleAmount})`
+                        : ''}
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         );
@@ -171,23 +236,45 @@ export const ExtractionReviewModal: React.FC<ExtractionReviewModalProps> = ({
         const p = draft.payload as FinancingContractExtraction;
         const updateFin = (patch: Partial<FinancingContractExtraction>) =>
           setDraft({ ...draft, payload: { ...p, ...patch } });
+        const rows = p.amortizationSchedule.rows;
+        const previewRows =
+          rows.length <= 6
+            ? rows
+            : [...rows.slice(0, 3), ...rows.slice(-2)];
         return (
           <div className="space-y-3">
-            <Field label={t('financing.lender')}>
-              <input
-                type="text"
-                className={inputClass}
-                value={p.lenderName.value ?? ''}
-                onChange={(e) =>
-                  updateFin({
-                    lenderName: {
-                      ...p.lenderName,
-                      value: e.target.value || null,
-                    },
-                  })
-                }
-              />
-            </Field>
+            <div className="grid grid-cols-2 gap-2.5">
+              <Field label={t('financing.lender')}>
+                <input
+                  type="text"
+                  className={inputClass}
+                  value={p.lenderName.value ?? ''}
+                  onChange={(e) =>
+                    updateFin({
+                      lenderName: {
+                        ...p.lenderName,
+                        value: e.target.value || null,
+                      },
+                    })
+                  }
+                />
+              </Field>
+              <Field label={t('financing.contractNumber')}>
+                <input
+                  type="text"
+                  className={inputClass}
+                  value={p.contractNumber.value ?? ''}
+                  onChange={(e) =>
+                    updateFin({
+                      contractNumber: {
+                        ...p.contractNumber,
+                        value: e.target.value || null,
+                      },
+                    })
+                  }
+                />
+              </Field>
+            </div>
             <div className="grid grid-cols-2 gap-2.5">
               <Field label={t('financing.monthlyPayment')}>
                 <input
@@ -205,6 +292,25 @@ export const ExtractionReviewModal: React.FC<ExtractionReviewModalProps> = ({
                   }
                 />
               </Field>
+              <Field label={`${t('financing.duration')} (${t('common.months')})`}>
+                <input
+                  type="number"
+                  min={1}
+                  max={240}
+                  className={inputClass}
+                  value={p.durationMonths.value ?? ''}
+                  onChange={(e) =>
+                    updateFin({
+                      durationMonths: {
+                        ...p.durationMonths,
+                        value: e.target.value ? Number(e.target.value) : null,
+                      },
+                    })
+                  }
+                />
+              </Field>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5">
               <Field label={t('financing.residualValue')}>
                 <input
                   type="number"
@@ -221,11 +327,101 @@ export const ExtractionReviewModal: React.FC<ExtractionReviewModalProps> = ({
                   }
                 />
               </Field>
+              <Field label={t('financing.annualKm')}>
+                <input
+                  type="number"
+                  min={0}
+                  className={inputClass}
+                  value={p.annualKmAllowance.value ?? ''}
+                  onChange={(e) =>
+                    updateFin({
+                      annualKmAllowance: {
+                        ...p.annualKmAllowance,
+                        value: e.target.value ? Number(e.target.value) : null,
+                      },
+                    })
+                  }
+                />
+              </Field>
             </div>
-            <div className="border-t border-white/[0.08] pt-2.5 text-xs text-slate-400">
-              {t('vault.review.scheduleRowsDetected', {
-                count: p.amortizationSchedule.rows.length,
-              })}
+            <div className="grid grid-cols-2 gap-2.5">
+              <Field label={t('insurance.form.startDate')}>
+                <input
+                  type="date"
+                  className={inputClass}
+                  value={p.startDate.value ?? ''}
+                  onChange={(e) =>
+                    updateFin({
+                      startDate: {
+                        ...p.startDate,
+                        value: e.target.value || null,
+                      },
+                    })
+                  }
+                />
+              </Field>
+              <Field label={t('insurance.form.endDate')}>
+                <input
+                  type="date"
+                  className={inputClass}
+                  value={p.endDate.value ?? ''}
+                  onChange={(e) =>
+                    updateFin({
+                      endDate: {
+                        ...p.endDate,
+                        value: e.target.value || null,
+                      },
+                    })
+                  }
+                />
+              </Field>
+            </div>
+            <div className="border-t border-white/[0.08] pt-2.5 space-y-2 text-xs text-slate-400">
+              <div>
+                {t('vault.review.scheduleRowsDetected', {
+                  count: rows.length,
+                })}
+              </div>
+              {previewRows.length > 0 && (
+                <div className="overflow-x-auto rounded-[4px] border border-white/[0.08] bg-[#0A0E16]">
+                  <table className="w-full text-[10px] tabular-nums">
+                    <thead>
+                      <tr className="border-b border-white/[0.08] text-slate-500">
+                        <th className="px-2 py-1 text-left">
+                          {t('financing.colMonth')}
+                        </th>
+                        <th className="px-2 py-1 text-left">
+                          {t('financing.colDate')}
+                        </th>
+                        <th className="px-2 py-1 text-right">
+                          {t('financing.colBalance')}
+                        </th>
+                        <th className="px-2 py-1 text-right">
+                          {t('financing.colBuyout')}
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-white/[0.06] text-slate-300">
+                      {previewRows.map((row) => (
+                        <tr key={row.monthIndex}>
+                          <td className="px-2 py-1">{row.monthIndex}</td>
+                          <td className="px-2 py-1">{row.dueDate ?? '—'}</td>
+                          <td className="px-2 py-1 text-right">
+                            {row.remainingBalance !== undefined
+                              ? row.remainingBalance.toFixed(2)
+                              : '—'}
+                          </td>
+                          <td className="px-2 py-1 text-right">
+                            {row.earlyBuyoutValue !== undefined
+                              ? row.earlyBuyoutValue.toFixed(2)
+                              : '—'}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
           </div>
         );
@@ -264,7 +460,7 @@ export const ExtractionReviewModal: React.FC<ExtractionReviewModalProps> = ({
             <Field label={t('onboarding.plateLabel')}>
               <input
                 type="text"
-                className={inputClass}
+                className={`${inputClass} font-mono uppercase`}
                 value={p.plateNumber.value ?? ''}
                 onChange={(e) =>
                   updateReg({
@@ -276,14 +472,68 @@ export const ExtractionReviewModal: React.FC<ExtractionReviewModalProps> = ({
                 }
               />
             </Field>
-            <Field label={t('onboarding.vinLabel')}>
-              <input
-                type="text"
-                className={inputClass}
-                value={p.vin.value ?? ''}
+            <Field label={t('onboarding.fuelLabel')}>
+              <select
+                className={selectClass}
+                value={p.fuelType.value ?? ''}
                 onChange={(e) =>
                   updateReg({
-                    vin: { ...p.vin, value: e.target.value || null },
+                    fuelType: {
+                      ...p.fuelType,
+                      value: (e.target.value || null) as FuelType | null,
+                    },
+                  })
+                }
+              >
+                <option value="">—</option>
+                {FUEL_OPTIONS.map((f) => (
+                  <option key={f} value={f}>
+                    {t(`fuel.${f}`)}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <div className="col-span-2">
+              <Field label={t('onboarding.vinLabel')}>
+                <input
+                  type="text"
+                  className={`${inputClass} font-mono uppercase`}
+                  value={p.vin.value ?? ''}
+                  onChange={(e) =>
+                    updateReg({
+                      vin: { ...p.vin, value: e.target.value.toUpperCase() || null },
+                    })
+                  }
+                />
+              </Field>
+            </div>
+            <Field label={t('onboarding.firstRegLabel')}>
+              <input
+                type="date"
+                className={inputClass}
+                value={p.firstRegistrationDate.value ?? ''}
+                onChange={(e) =>
+                  updateReg({
+                    firstRegistrationDate: {
+                      ...p.firstRegistrationDate,
+                      value: e.target.value || null,
+                    },
+                  })
+                }
+              />
+            </Field>
+            <Field label={t('vehicle.powerKwLabel')}>
+              <input
+                type="number"
+                step="0.1"
+                className={inputClass}
+                value={p.powerKw.value ?? ''}
+                onChange={(e) =>
+                  updateReg({
+                    powerKw: {
+                      ...p.powerKw,
+                      value: e.target.value ? Number(e.target.value) : null,
+                    },
                   })
                 }
               />

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   computeTireMileageAdjustment,
   computeTireSetWearStats,
+  ensureMountedTireBaseline,
 } from '../../src/domain/engines';
 import type { TireChange, TireSet } from '../../src/domain/schemas';
 
@@ -196,5 +197,40 @@ describe('TireMileageEngine (kilométrage & statistiques d’usure par jeu de pn
     expect(stats['set-used']?.totalKm).toBe(45_000);
     expect(stats['set-used']?.wearPercent).toBe(100);
     expect(stats['set-used']?.remainingKm).toBe(0);
+  });
+
+  it('syncs mounted tire mileage 1:1 with vehicle odometer (+100 km and manual +1500 km adjustment)', () => {
+    const legacyTireSets: TireSet[] = [
+      {
+        id: 'set-mounted',
+        vehicleId: 'veh-1',
+        name: 'Hiver 18"',
+        season: 'winter',
+        isMounted: true,
+        // Deliberately no mountedAtOdometerKm (legacy set before any swap)
+      },
+    ];
+
+    // Step 1: Vehicle starts at 20 000 km and drives +100 km -> 20 100 km
+    const anchored = ensureMountedTireBaseline({
+      tireSets: legacyTireSets,
+      tireChanges: [],
+      vehicleId: 'veh-1',
+      previousVehicleMileageKm: 20_000,
+    });
+    const after100 = computeTireSetWearStats({
+      tireSets: anchored,
+      tireChanges: [],
+      currentVehicleMileageKm: 20_100,
+    });
+    expect(after100['set-mounted']?.totalKm).toBe(100);
+
+    // Step 2: User manually adjusts vehicle odometer by +1 500 km -> 21 600 km
+    const afterManual1500 = computeTireSetWearStats({
+      tireSets: anchored,
+      tireChanges: [],
+      currentVehicleMileageKm: 21_600,
+    });
+    expect(afterManual1500['set-mounted']?.totalKm).toBe(1_600);
   });
 });

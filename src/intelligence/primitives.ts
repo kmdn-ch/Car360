@@ -173,14 +173,32 @@ export function detectCurrency(text: string): string | null {
 }
 
 /**
- * Extracts a valid 17-character ISO-3779 VIN containing both letters and digits.
+ * Extracts a valid 17-character ISO-3779 VIN containing both letters and digits,
+ * including OCR-spaced VINs near a VIN/chassis label.
  */
 export function extractVin(text: string): string | null {
   const matches = text.match(/\b[A-HJ-NPR-Z0-9]{17}\b/g);
-  if (!matches) return null;
-  for (const candidate of matches) {
-    if (/[A-HJ-NPR-Z]/.test(candidate) && /\d/.test(candidate)) {
-      return candidate;
+  if (matches) {
+    for (const candidate of matches) {
+      if (/[A-HJ-NPR-Z]/.test(candidate) && /\d/.test(candidate)) {
+        return candidate;
+      }
+    }
+  }
+
+  // Fallback for OCR-spaced VIN on a labeled line (e.g. "23 Châssis: WVW ZZZ 3CZ WE 123456")
+  const labeled = text.match(
+    /(?:ch[âa]ssis|vin|fahrgestell(?:nummer)?|n[°o]\s*s[ée]rie|champ\s*23|\bE\b)\s*[:.]?\s*([A-HJ-NPR-Z0-9][A-HJ-NPR-Z0-9\s-]{15,24})/i
+  );
+  if (labeled?.[1]) {
+    const compact = labeled[1].toUpperCase().replace(/[\s-]/g, '');
+    const exact17 = compact.slice(0, 17);
+    if (
+      /^[A-HJ-NPR-Z0-9]{17}$/.test(exact17) &&
+      /[A-HJ-NPR-Z]/.test(exact17) &&
+      /\d/.test(exact17)
+    ) {
+      return exact17;
     }
   }
   return null;
@@ -192,22 +210,28 @@ const SWISS_CANTONS =
 export function extractPlateNumber(text: string): string | null {
   // Labeled plate line first (longer/specific EU patterns before shorter CH pattern)
   const labeled = text.match(
-    /(?:plaque|immatriculation|kontrollschild|targa|champ\s*01|\b01\b|\bA\b)\s*[:.]?\s*([A-Z]{2}-\d{3}-[A-Z]{2}|[A-Z]{1,3}-[A-Z]{1,2}\s?\d{1,4}|[A-Z]{2}[\s-]\d{1,6}\b)/i
+    /(?:plaque|immatriculation|kontrollschild|targa|champ\s*01|\b01\b|\bA\b)\s*[:.]?\s*([A-Z]{2}[\s-]\d{3}[\s-][A-Z]{2}|[A-Z]{1,3}-[A-Z]{1,2}\s?\d{1,4}|[A-Z]{2}[\s-]\d{1,3}(?:\s?\d{3})?\b)/i
   );
   if (labeled?.[1]) {
-    return labeled[1].toUpperCase().replace(/\s+/g, ' ').trim();
+    const cleaned = labeled[1].toUpperCase().replace(/\s+/g, ' ').trim();
+    if (/^[A-Z]{2}\s\d{3}\s[A-Z]{2}$/.test(cleaned)) {
+      return cleaned.replace(/\s/g, '-');
+    }
+    return cleaned;
   }
 
-  // French SIV plate (AB-123-CD)
-  const frMatch = text.match(/\b([A-Z]{2}-\d{3}-[A-Z]{2})\b/);
-  if (frMatch?.[1]) return frMatch[1];
+  // French SIV plate (AB-123-CD or AB 123 CD)
+  const frMatch = text.match(/\b([A-Z]{2})[\s-](\d{3})[\s-]([A-Z]{2})\b/);
+  if (frMatch?.[1] && frMatch[2] && frMatch[3]) {
+    return `${frMatch[1]}-${frMatch[2]}-${frMatch[3]}`;
+  }
 
-  // Swiss cantonal plate
+  // Swiss cantonal plate (e.g. VD 123456 or GE 123 456)
   const chMatch = text.match(
-    new RegExp(`\\b(${SWISS_CANTONS})[\\s-](\\d{1,6})\\b`)
+    new RegExp(`\\b(${SWISS_CANTONS})[\\s-](\\d{1,3}(?:\\s?\\d{3})?|\\d{1,6})\\b`)
   );
   if (chMatch?.[1] && chMatch[2]) {
-    return `${chMatch[1]} ${chMatch[2]}`;
+    return `${chMatch[1]} ${chMatch[2].replace(/\s+/g, '')}`;
   }
 
   return null;
@@ -342,28 +366,29 @@ export function detectDocumentKind(text: string): DocumentKind {
 
   const patterns: Record<Exclude<DocumentKind, 'other'>, [RegExp, number][]> = {
     vehicle_registration: [
-      [/permis de circulation|fahrzeugausweis|carte grise|certificat d['’]immatriculation|libretto di circolazione/i, 5],
-      [/num[ée]ro de ch[âa]ssis|fahrgestellnummer|\b23\b.*ch[âa]ssis|\bD\.1\b/i, 3],
-      [/1[èe]re mise en circulation|erste inverkehrsetzung|champ\s*36/i, 3],
+      [/permis de circulation|fahrzeugausweis|carte grise|certificat d['’]immatriculation|libretto di circolazione/i, 6],
+      [/num[ée]ro de ch[âa]ssis|fahrgestellnummer|\b23\b.*ch[âa]ssis|\bD\.1\b|\bP\.3\b/i, 3],
+      [/1[èe]re mise en circulation|erste inverkehrsetzung|champ\s*36|genre de v[ée]hicule|r[ée]ception par type/i, 3],
     ],
     insurance_policy: [
-      [/police d['’]assurance|versicherungspolice|polizza assicurativa|insurance policy/i, 5],
-      [/responsabilit[ée] civile|casco partielle|casco compl[èe]te|teilkasko|vollkasko|bris de glace/i, 4],
-      [/franchise|selbstbehalt|prime annuelle|carte verte|cga/i, 2],
+      [/police d['’]assurance|versicherungspolice|polizza assicurativa|insurance policy|attestation d['’]assurance/i, 6],
+      [/responsabilit[ée] civile|casco partielle|casco compl[èe]te|teilkasko|vollkasko|bris de glace|dommages de parc/i, 4],
+      [/franchise|selbstbehalt|prime annuelle|carte verte|\bcga\b|bonus/i, 2],
     ],
     financing_contract: [
-      [/contrat de leasing|leasingvertrag|cr[ée]dit auto|contrat de financement/i, 5],
-      [/tableau d['’]amortissement|valeur r[ée]siduelle|restwert|valeur de rachat|kilom[èe]tres? exc[ée]dentaires?/i, 4],
-      [/taux effectif|mensualit[ée]|redevance mensuelle|bailleur|dur[ée]e du contrat/i, 2],
+      [/contrat de leasing|leasingvertrag|cr[ée]dit auto|contrat de financement|offre de leasing/i, 6],
+      [/tableau d['’]amortissement|plan d['’]amortissement|plan de remboursement|[ée]ch[ée]ancier|amortisationstabelle|valeur de rachat|d[ée]compte de r[ée]siliation/i, 6],
+      [/\bleasing\b|valeur r[ée]siduelle|restwert|kilom[èe]tres? exc[ée]dentaires?|r[ée]siliation anticip[ée]e/i, 4],
+      [/taux effectif|taux nominal|mensualit[ée]|redevance mensuelle|loyer mensuel|bailleur|capital restant|solde restant|dur[ée]e du (?:contrat|leasing)/i, 3],
     ],
     warranty_certificate: [
-      [/certificat de garantie|extension de garantie|garantie constructeur|warranty certificate/i, 5],
+      [/certificat de garantie|extension de garantie|garantie constructeur|warranty certificate/i, 6],
       [/garantie batterie|couverture garantie|kilom[ée]trage maximum/i, 3],
     ],
     maintenance_invoice: [
       [/facture|rechnung|fattura|invoice/i, 3],
-      [/vidange|appoint d['’]huile|plaquettes|freins|service p[ée]riodique|montage pneus|main d['’][œo]uvre|tva/i, 3],
-      [/garage|concessionnaire|atelier|kilom[ée]trage/i, 2],
+      [/vidange|appoint d['’]huile|plaquettes|freins|service p[ée]riodique|montage pneus|main d['’][œo]uvre/i, 4],
+      [/garage|atelier|r[ée]paration|pi[èe]ces d[ée]tach[ée]es/i, 2],
     ],
   };
 
@@ -373,6 +398,24 @@ export function detectDocumentKind(text: string): DocumentKind {
         scores[kind] += weight;
       }
     }
+  }
+
+  // Structural bonus: 4+ lines containing a date + currency/amount strongly indicate an amortization schedule
+  const scheduleLikeLines = text
+    .split(/\r?\n/)
+    .filter(
+      (l) =>
+        /(?:\b\d{1,2}[./-]\d{1,2}[./-]\d{4}\b|\b\d{4}-\d{2}-\d{2}\b|^(?:mois\s*)?\d{1,3}\s+)/i.test(
+          l.trim()
+        ) && /\d[\d'’\s]*[.,]\d{2}/.test(l)
+    ).length;
+  if (
+    scheduleLikeLines >= 4 &&
+    /amortissement|rachat|solde|capital|mensualit|loyer|redevance|leasing|cr[ée]dit|int[ée]r[êe]t|restwert/i.test(
+      lower
+    )
+  ) {
+    scores.financing_contract += 5;
   }
 
   let best: DocumentKind = 'other';
