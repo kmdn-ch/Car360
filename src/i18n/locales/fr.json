@@ -337,6 +337,17 @@
     },
     "retorquePending": "Resserrage à confirmer",
     "markRetorqueDone": "Resserrage effectué",
+    "tireDrivenLabel": "Kilométrage du jeu",
+    "tireWearLabel": "Usure estimée",
+    "tireRemainingKm": "~{{km}} km restants",
+    "tireAdjustedBadge": "Corrigé",
+    "tireCorrectBtn": "Corriger km",
+    "tireEditTitle": "Corriger le jeu de pneus",
+    "tireCurrentStint": "Depuis le {{date}} · {{km}} km",
+    "tireClosedStint": "{{from}} → {{to}} · {{km}} km",
+    "tireResetAdjustment": "Réinitialiser la correction",
+    "tireHistoryTitle": "Historique des changements",
+    "tireUpdatedToast": "Jeu de pneus mis à jour",
     "addAccessory": "Ajouter un accessoire",
     "emptyAccessories": "Aucun accessoire enregistré (coffre de toit, tapis, dashcam, porte-vélos...).",
     "accessoryStatus": {
@@ -362,6 +373,9 @@
       "sizeFront": "Dimensions",
       "treadDepth": "Profondeur (mm)",
       "storageLocation": "Lieu de stockage",
+      "initialTireKm": "Km déjà parcourus (optionnel)",
+      "expectedLifespanKm": "Durée de vie estimée (km)",
+      "correctedTotalKm": "Kilométrage total corrigé (km)",
       "accessoryName": "Nom de l'accessoire",
       "status": "Statut"
     }

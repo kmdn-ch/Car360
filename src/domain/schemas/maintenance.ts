@@ -88,6 +88,10 @@ export const TireSetSchema = z.object({
   storageLocation: z.string().max(160).optional(),
   boltTorqueNm: z.number().min(50).max(300).optional(),
   isMounted: z.boolean().default(false),
+  initialMileageKm: z.number().int().min(0).max(5_000_000).optional(),
+  mileageAdjustmentKm: z.number().int().min(-5_000_000).max(5_000_000).optional(),
+  mountedAtOdometerKm: z.number().int().min(0).max(5_000_000).optional(),
+  expectedLifespanKm: z.number().int().min(5_000).max(200_000).optional(),
   notes: z.string().max(400).optional(),
 });
 export type TireSet = z.infer<typeof TireSetSchema>;
