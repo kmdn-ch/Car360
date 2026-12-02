@@ -6,6 +6,9 @@ on:
       - main
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 concurrency:
   group: build-android-${{ github.ref }}
   cancel-in-progress: true
@@ -64,9 +67,35 @@ jobs:
           cd android
           ./gradlew assembleDebug
 
+      - name: Prepare APK file
+        shell: bash
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk Car360.apk
+          ls -lh Car360.apk
+
       - name: Upload Car360 APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: car360-android-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: Car360.apk
           retention-days: 30
+
+      - name: Publish Car360.apk to GitHub Release (apk-main)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          TAG="apk-main"
+          SHORT_SHA="${GITHUB_SHA::7}"
+          BUILD_DATE="$(date -u '+%Y-%m-%d %H:%M UTC')"
+          NOTES="Build automatique Android APK (test) depuis \`main\` (commit \`${SHORT_SHA}\`, ${BUILD_DATE}). Application 100 % hors-ligne, chiffrée localement (AES-256-GCM)."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" Car360.apk --clobber
+            gh release edit "$TAG" --notes "$NOTES" --prerelease
+          else
+            gh release create "$TAG" Car360.apk \
+              --target "$GITHUB_SHA" \
+              --title "Car360 APK (test · main)" \
+              --notes "$NOTES" \
+              --prerelease
+          fi
