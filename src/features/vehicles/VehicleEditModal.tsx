@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { ChevronDown, ChevronUp, Trash2 } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Camera, ChevronDown, ChevronUp, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useGarage } from '../../app/GarageProvider';
 import {
@@ -17,6 +17,11 @@ import {
 } from '../../shared/components/FormPrimitives';
 import { Modal } from '../../shared/components/Modal';
 import { createId, todayIsoDate } from '../../shared/utils/format';
+import {
+  VEHICLE_PHOTO_ACCEPT,
+  useVehiclePhotoActions,
+  useVehiclePhotoUrl,
+} from './vehiclePhoto';
 
 interface VehicleEditModalProps {
   vehicle: Vehicle | null;
@@ -76,6 +81,13 @@ export const VehicleEditModal: React.FC<VehicleEditModalProps> = ({
 
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const photoInputRef = useRef<HTMLInputElement>(null);
+
+  const liveVehicle = vehicle
+    ? (state.vehicles.find((v) => v.id === vehicle.id) ?? vehicle)
+    : null;
+  const photoUrl = useVehiclePhotoUrl(liveVehicle?.photoDocId);
+  const { uploadVehiclePhoto, removeVehiclePhoto } = useVehiclePhotoActions();
 
   useEffect(() => {
     if (!vehicle) return;
@@ -125,7 +137,7 @@ export const VehicleEditModal: React.FC<VehicleEditModalProps> = ({
     const mileageChanged = parsedKm !== vehicle.currentMileageKm;
 
     const candidate: Vehicle = {
-      ...vehicle,
+      ...(liveVehicle ?? vehicle),
       nickname: nickname.trim() || undefined,
       make: make.trim(),
       model: model.trim(),
@@ -183,6 +195,10 @@ export const VehicleEditModal: React.FC<VehicleEditModalProps> = ({
     for (const doc of docsToDelete) {
       await vault.deleteDocument(doc.id);
     }
+    const activePhotoId = liveVehicle?.photoDocId ?? vehicle.photoDocId;
+    if (activePhotoId) {
+      await vault.deleteDocument(activePhotoId).catch(() => undefined);
+    }
 
     const remaining = state.vehicles.filter((v) => v.id !== vehicle.id);
     const nextActiveId =
@@ -228,9 +244,79 @@ export const VehicleEditModal: React.FC<VehicleEditModalProps> = ({
     onClose();
   };
 
+  const handleModalPhotoSelected = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !liveVehicle) return;
+    setError(null);
+    const result = await uploadVehiclePhoto(liveVehicle, file);
+    if (!result.ok) {
+      setError(
+        result.reason === 'too_large'
+          ? t('vehicle.photoTooLarge')
+          : t('vehicle.photoInvalidFormat')
+      );
+      return;
+    }
+    showToast(t('vehicle.photoUpdatedToast'));
+  };
+
   return (
     <Modal open={Boolean(vehicle)} title={t('vehicle.editTitle')} onClose={onClose}>
       <form onSubmit={handleSave} className="space-y-3">
+        {/* Vehicle Photo Row */}
+        <div className="flex items-center gap-3 rounded-[6px] border border-white/[0.09] bg-[#0C1018] p-2.5">
+          <input
+            ref={photoInputRef}
+            type="file"
+            accept={VEHICLE_PHOTO_ACCEPT}
+            aria-label={t('vehicle.photoLabel')}
+            onChange={handleModalPhotoSelected}
+            className="hidden"
+          />
+          {photoUrl ? (
+            <img
+              src={photoUrl}
+              alt={nickname || `${make} ${model}`}
+              className="h-14 w-20 shrink-0 rounded-[4px] object-cover border border-white/[0.1]"
+            />
+          ) : (
+            <div className="flex h-14 w-20 shrink-0 items-center justify-center rounded-[4px] border border-dashed border-white/[0.14] bg-[#121826]">
+              <Camera className="h-4 w-4 text-slate-500" />
+            </div>
+          )}
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <div className="text-[11px] text-slate-400">
+              {t('vehicle.photoHint')}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => photoInputRef.current?.click()}
+                className="rounded-[4px] border border-white/[0.14] bg-[#121826] px-2.5 py-1 text-[11px] font-medium text-slate-100 cursor-pointer"
+              >
+                {photoUrl
+                  ? t('vehicle.photoChangeBtn')
+                  : t('vehicle.photoAddBtn')}
+              </button>
+              {photoUrl && liveVehicle && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await removeVehiclePhoto(liveVehicle);
+                    showToast(t('vehicle.photoRemovedToast'));
+                  }}
+                  className="rounded-[4px] border border-rose-500/35 px-2.5 py-1 text-[11px] font-medium text-rose-300 cursor-pointer"
+                >
+                  {t('vehicle.photoRemoveBtn')}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+
         <Field label={t('onboarding.nicknameLabel')}>
           <input
             type="text"

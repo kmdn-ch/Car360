@@ -1,12 +1,18 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   CalendarPlus,
+  Camera,
   ChevronRight,
   Plus,
   ShieldAlert,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useGarage } from '../../app/GarageProvider';
+import {
+  VEHICLE_PHOTO_ACCEPT,
+  useVehiclePhotoActions,
+  useVehiclePhotoUrl,
+} from '../vehicles/vehiclePhoto';
 import {
   computeMileageMetrics,
   computeVehicleAlerts,
@@ -34,6 +40,10 @@ export const DashboardView: React.FC = () => {
   const [mileageModalOpen, setMileageModalOpen] = useState(false);
   const [newKm, setNewKm] = useState('');
   const [kmNote, setKmNote] = useState('');
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  const photoInputRef = useRef<HTMLInputElement>(null);
+  const vehiclePhotoUrl = useVehiclePhotoUrl(activeVehicle?.photoDocId);
+  const { uploadVehiclePhoto } = useVehiclePhotoActions();
 
   const today = todayIsoDate();
   const countryCode = state.settings.countryCode;
@@ -107,6 +117,25 @@ export const DashboardView: React.FC = () => {
     setMileageModalOpen(true);
   };
 
+  const handlePhotoSelected = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setPhotoError(null);
+    const result = await uploadVehiclePhoto(activeVehicle, file);
+    if (!result.ok) {
+      setPhotoError(
+        result.reason === 'too_large'
+          ? t('vehicle.photoTooLarge')
+          : t('vehicle.photoInvalidFormat')
+      );
+      return;
+    }
+    showToast(t('vehicle.photoUpdatedToast'));
+  };
+
   const handleSaveMileage = async (e: React.FormEvent) => {
     e.preventDefault();
     const kmVal = Number.parseInt(newKm, 10);
@@ -155,8 +184,65 @@ export const DashboardView: React.FC = () => {
         )
       : null;
 
+  const vehicleDisplayName =
+    activeVehicle.nickname || `${activeVehicle.make} ${activeVehicle.model}`;
+
   return (
     <div className="space-y-6">
+      {/* Vehicle Photo */}
+      <section className="space-y-1.5">
+        <input
+          ref={photoInputRef}
+          type="file"
+          accept={VEHICLE_PHOTO_ACCEPT}
+          aria-label={t('vehicle.photoLabel')}
+          onChange={handlePhotoSelected}
+          className="hidden"
+        />
+
+        {vehiclePhotoUrl ? (
+          <div className="relative overflow-hidden rounded-[6px] border border-white/[0.09] bg-[#0C1018]">
+            <img
+              src={vehiclePhotoUrl}
+              alt={vehicleDisplayName}
+              className="h-44 w-full object-cover"
+            />
+            <button
+              type="button"
+              onClick={() => photoInputRef.current?.click()}
+              aria-label={t('vehicle.photoChangeBtn')}
+              className="absolute right-2.5 bottom-2.5 inline-flex h-8 items-center gap-1.5 rounded-[4px] border border-white/[0.16] bg-[#080B12]/85 px-2.5 text-[11px] font-medium text-slate-100 backdrop-blur-sm active:bg-[#080B12] cursor-pointer"
+            >
+              <Camera className="h-3.5 w-3.5 text-[#60A5FA]" />
+              {t('vehicle.photoChangeBtn')}
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => photoInputRef.current?.click()}
+            className="flex w-full items-center justify-between gap-3 rounded-[6px] border border-dashed border-white/[0.14] bg-[#0C1018] px-3.5 py-3 text-left active:bg-white/[0.04] cursor-pointer"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[4px] border border-white/[0.1] bg-[#121826]">
+                <Camera className="h-4 w-4 text-[#60A5FA]" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-xs font-medium text-slate-200 truncate">
+                  {t('vehicle.photoAddBtn')}
+                </div>
+                <div className="text-[11px] text-slate-500 truncate">
+                  {t('vehicle.photoHint')}
+                </div>
+              </div>
+            </div>
+            <ChevronRight className="h-4 w-4 shrink-0 text-slate-500" />
+          </button>
+        )}
+
+        {photoError && <p className="text-xs text-rose-400">{photoError}</p>}
+      </section>
+
       {/* Instrument Cluster: Odometer */}
       <section className="space-y-3 pb-5 border-b border-white/[0.08]">
         <div className="flex items-end justify-between gap-3">

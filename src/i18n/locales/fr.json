@@ -75,7 +75,16 @@
     "oilSpecLabel": "Norme huile moteur",
     "tirePressureLabel": "Pression des pneus",
     "invalidVinError": "Le n° de châssis (VIN) doit contenir 17 caractères alphanumériques (sans I, O, Q).",
-    "validationError": "Veuillez vérifier les champs saisis."
+    "validationError": "Veuillez vérifier les champs saisis.",
+    "photoLabel": "Photo du véhicule",
+    "photoAddBtn": "Ajouter une photo",
+    "photoChangeBtn": "Changer",
+    "photoRemoveBtn": "Retirer la photo",
+    "photoHint": "JPEG ou PNG · Chiffrée localement",
+    "photoUpdatedToast": "Photo du véhicule enregistrée",
+    "photoRemovedToast": "Photo retirée",
+    "photoInvalidFormat": "Format non pris en charge : choisissez une image JPEG ou PNG.",
+    "photoTooLarge": "Image trop volumineuse (max. 10 Mo)."
   },
   "onboarding": {
     "stepLabel": "Étape {{current}} / {{total}}",

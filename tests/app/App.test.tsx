@@ -79,6 +79,41 @@ describe('Car360 Mobile-Native UI flows (Onboarding -> Garage -> Contracts -> In
       expect(screen.getByText('GE 456789')).toBeInTheDocument();
     });
 
+    // 4c. Upload vehicle photo (PNG) in Dashboard & verify rendered image
+    if (typeof URL.createObjectURL !== 'function') {
+      Object.defineProperty(URL, 'createObjectURL', {
+        writable: true,
+        value: () => 'blob:mock-vehicle-photo',
+      });
+    }
+    if (typeof URL.revokeObjectURL !== 'function') {
+      Object.defineProperty(URL, 'revokeObjectURL', {
+        writable: true,
+        value: () => undefined,
+      });
+    }
+    const photoInput = screen.getByLabelText(/Photo du véhicule/i);
+    const badFile = new File([new Uint8Array([1, 2, 3])], 'animated.gif', {
+      type: 'image/gif',
+    });
+    fireEvent.change(photoInput, { target: { files: [badFile] } });
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Format non pris en charge/i)
+      ).toBeInTheDocument();
+    });
+
+    const pngBytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+    const validPhoto = new File([pngBytes], 'ma-voiture.png', {
+      type: 'image/png',
+    });
+    fireEvent.change(photoInput, { target: { files: [validPhoto] } });
+    await waitFor(() => {
+      expect(
+        screen.getByRole('img', { name: 'Familiale Demo' })
+      ).toBeInTheDocument();
+    });
+
     // 5. Go to Contrats (default sub-tab = Assurances) & add policy
     fireEvent.click(screen.getByRole('button', { name: /Contrats/i }));
 

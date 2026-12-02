@@ -174,8 +174,17 @@ export const SettingsView: React.FC = () => {
     setBackupBusy(true);
     try {
       const attachments: BackupAttachmentInput[] = [];
-      for (const meta of state.vaultDocuments) {
-        const file = await vault.getDocument(meta.id);
+      const seenIds = new Set<string>();
+      const vaultIdsToExport = [
+        ...state.vaultDocuments.map((d) => d.id),
+        ...state.vehicles
+          .map((v) => v.photoDocId)
+          .filter((id): id is string => Boolean(id)),
+      ];
+      for (const docId of vaultIdsToExport) {
+        if (seenIds.has(docId)) continue;
+        seenIds.add(docId);
+        const file = await vault.getDocument(docId);
         if (file) {
           attachments.push({
             id: file.id,
