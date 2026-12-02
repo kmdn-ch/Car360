@@ -3,6 +3,7 @@ name: Build iOS IPA
 on:
   push:
     branches:
+      - test
       - main
   workflow_dispatch:
 
@@ -67,34 +68,54 @@ jobs:
         run: |
           APP_PATH="ios/DerivedData/Build/Products/Release-iphoneos/App.app"
           test -d "$APP_PATH"
-          rm -rf Payload Car360-iOS-unsigned.ipa
+          if [ "${GITHUB_REF_NAME}" = "main" ]; then
+            IPA_NAME="Car360-iOS-unsigned.ipa"
+          else
+            IPA_NAME="Car360-iOS-${GITHUB_REF_NAME}-unsigned.ipa"
+          fi
+          rm -rf Payload "$IPA_NAME"
           mkdir -p Payload
           cp -R "$APP_PATH" Payload/App.app
-          zip -r -y Car360-iOS-unsigned.ipa Payload
-          ls -lh Car360-iOS-unsigned.ipa
+          zip -r -y "$IPA_NAME" Payload
+          echo "IPA_NAME=$IPA_NAME" >> "$GITHUB_ENV"
+          ls -lh "$IPA_NAME"
 
       - name: Upload Car360 iOS IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: car360-ios-unsigned-ipa
-          path: Car360-iOS-unsigned.ipa
+          name: car360-ios-${{ github.ref_name }}-unsigned-ipa
+          path: ${{ env.IPA_NAME }}
           retention-days: 30
 
-      - name: Publish Car360-iOS-unsigned.ipa to GitHub Release (ios-main)
+      - name: Publish IPA to GitHub Release (ios-test / ios-main)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="ios-main"
+          BRANCH="${GITHUB_REF_NAME}"
           SHORT_SHA="${GITHUB_SHA::7}"
           BUILD_DATE="$(date -u '+%Y-%m-%d %H:%M UTC')"
-          NOTES="Build automatique iOS (IPA non signé, compilé via Xcode sur macOS) depuis \`main\` (commit \`${SHORT_SHA}\`, ${BUILD_DATE}). Pour installer sur iPhone sans compte Apple Developer payant : sideload via AltStore, SideStore ou Sideloadly (avec votre identifiant Apple gratuit), ou re-signer via Xcode pour TestFlight / App Store. Application 100 % hors-ligne, chiffrée localement (AES-256-GCM)."
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" Car360-iOS-unsigned.ipa --clobber
-            gh release edit "$TAG" --notes "$NOTES" --prerelease
+          if [ "$BRANCH" = "main" ]; then
+            TAG="ios-main"
+            TITLE="Car360 iOS IPA (non signé · main)"
+            PRERELEASE_FLAG=""
+            NOTES="Build automatique iOS (IPA non signé, release \`main\` validée via \`test\` · commit \`${SHORT_SHA}\`, ${BUILD_DATE}). Sideload via AltStore / SideStore / Sideloadly ou signature Xcode pour TestFlight / App Store. Application 100 % hors-ligne, chiffrée localement (AES-256-GCM)."
           else
-            gh release create "$TAG" Car360-iOS-unsigned.ipa \
+            TAG="ios-${BRANCH}"
+            TITLE="Car360 iOS IPA (pré-release · ${BRANCH})"
+            PRERELEASE_FLAG="--prerelease"
+            NOTES="Build automatique iOS de validation sur la branche \`${BRANCH}\` (commit \`${SHORT_SHA}\`, ${BUILD_DATE}) avant promotion vers \`main\`. Sideload via AltStore / SideStore / Sideloadly. Application 100 % hors-ligne, chiffrée localement (AES-256-GCM)."
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$IPA_NAME" --clobber
+            if [ -n "$PRERELEASE_FLAG" ]; then
+              gh release edit "$TAG" --title "$TITLE" --notes "$NOTES" --prerelease
+            else
+              gh release edit "$TAG" --title "$TITLE" --notes "$NOTES" --prerelease=false
+            fi
+          else
+            gh release create "$TAG" "$IPA_NAME" \
               --target "$GITHUB_SHA" \
-              --title "Car360 iOS IPA (non signé · main)" \
+              --title "$TITLE" \
               --notes "$NOTES" \
-              --prerelease
+              $PRERELEASE_FLAG
           fi

@@ -3,6 +3,7 @@ name: Build Android APK
 on:
   push:
     branches:
+      - test
       - main
   workflow_dispatch:
 
@@ -70,32 +71,52 @@ jobs:
       - name: Prepare APK file
         shell: bash
         run: |
-          cp android/app/build/outputs/apk/debug/app-debug.apk Car360.apk
-          ls -lh Car360.apk
+          if [ "${GITHUB_REF_NAME}" = "main" ]; then
+            APK_NAME="Car360.apk"
+          else
+            APK_NAME="Car360-${GITHUB_REF_NAME}.apk"
+          fi
+          cp android/app/build/outputs/apk/debug/app-debug.apk "$APK_NAME"
+          echo "APK_NAME=$APK_NAME" >> "$GITHUB_ENV"
+          ls -lh "$APK_NAME"
 
       - name: Upload Car360 APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: car360-android-debug-apk
-          path: Car360.apk
+          name: car360-android-${{ github.ref_name }}-apk
+          path: ${{ env.APK_NAME }}
           retention-days: 30
 
-      - name: Publish Car360.apk to GitHub Release (apk-main)
+      - name: Publish APK to GitHub Release (apk-test / apk-main)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
         run: |
-          TAG="apk-main"
+          BRANCH="${GITHUB_REF_NAME}"
           SHORT_SHA="${GITHUB_SHA::7}"
           BUILD_DATE="$(date -u '+%Y-%m-%d %H:%M UTC')"
-          NOTES="Build automatique Android APK (test) depuis \`main\` (commit \`${SHORT_SHA}\`, ${BUILD_DATE}). Application 100 % hors-ligne, chiffrée localement (AES-256-GCM)."
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" Car360.apk --clobber
-            gh release edit "$TAG" --notes "$NOTES" --prerelease
+          if [ "$BRANCH" = "main" ]; then
+            TAG="apk-main"
+            TITLE="Car360 APK (release · main)"
+            PRERELEASE_FLAG=""
+            NOTES="Build Android APK (release \`main\`, validé via \`test\` · commit \`${SHORT_SHA}\`, ${BUILD_DATE}). Application 100 % hors-ligne, chiffrée localement (AES-256-GCM)."
           else
-            gh release create "$TAG" Car360.apk \
+            TAG="apk-${BRANCH}"
+            TITLE="Car360 APK (pré-release · ${BRANCH})"
+            PRERELEASE_FLAG="--prerelease"
+            NOTES="Build Android APK de validation sur la branche \`${BRANCH}\` (commit \`${SHORT_SHA}\`, ${BUILD_DATE}) avant promotion vers \`main\`. Application 100 % hors-ligne, chiffrée localement (AES-256-GCM)."
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK_NAME" --clobber
+            if [ -n "$PRERELEASE_FLAG" ]; then
+              gh release edit "$TAG" --title "$TITLE" --notes "$NOTES" --prerelease
+            else
+              gh release edit "$TAG" --title "$TITLE" --notes "$NOTES" --prerelease=false
+            fi
+          else
+            gh release create "$TAG" "$APK_NAME" \
               --target "$GITHUB_SHA" \
-              --title "Car360 APK (test · main)" \
+              --title "$TITLE" \
               --notes "$NOTES" \
-              --prerelease
+              $PRERELEASE_FLAG
           fi

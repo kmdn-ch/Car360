@@ -23,7 +23,7 @@ Merci de votre intérêt pour **Car360** ! Ce projet Open Source (MIT) vise une 
 ## Flux de contribution
 
 1. Lisez [docs/memory/02-architecture.md](./docs/memory/02-architecture.md) et [docs/memory/03-decisions-adr.md](./docs/memory/03-decisions-adr.md) avant un changement structurel.
-2. Travaillez sur une branche dédiée (`feat/...`, `fix/...`, `docs/...`, `refactor/...`).
+2. Travaillez sur une branche dédiée (`feat/...`, `fix/...`, `docs/...`, `refactor/...`) et ciblez la branche **`test`** (toute évolution passe obligatoirement par `test` et ses builds de validation avant promotion vers `main`).
 3. Suivez les commits conventionnels en anglais :
    - `feat(incident): add hail damage rule to decision engine`
    - `fix(leasing): handle zero residual value in buyout schedule`
