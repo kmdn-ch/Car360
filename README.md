@@ -1,11 +1,11 @@
 # Car360
 
-> **Application Open Source mobile-first (Android, iOS & PWA) pour la gestion quotidienne, 100 % hors-ligne et confidentielle de vos véhicules — avec extraction locale de contrats par IA légère.**
+> **Application Open Source native mobile (Android, iOS & PWA) pour la gestion quotidienne, 100 % hors-ligne et confidentielle de vos véhicules — avec extraction locale de contrats (OCR + règles + SLM on-device).**
 
 ![Licence MIT](https://img.shields.io/badge/licence-MIT-blue.svg)
 ![Offline-First](https://img.shields.io/badge/offline--first-100%25%20local-18A96B.svg)
 ![Conformité](https://img.shields.io/badge/confidentialit%C3%A9-RGPD%20%26%20nLPD-0066FF.svg)
-![Statut](https://img.shields.io/badge/statut-Phase%202%20%E2%80%94%20App%20hors--ligne%20fonctionnelle-18A96B.svg)
+![Statut](https://img.shields.io/badge/statut-v0.1%20Open%20Source%20%C2%B7%20Android%20%26%20iOS-18A96B.svg)
 
 ---
 
@@ -13,25 +13,53 @@
 
 Les informations vitales d'une voiture sont éparpillées partout : permis de circulation dans la boîte à gants, polices d'assurance dans des emails, tableau d'amortissement du leasing dans un PDF, factures de garage et date du dernier changement de pneus dans des notes.
 
-**Car360 réunit tous vos documents et le suivi quotidien de votre voiture sous un seul toit, 100 % sur votre appareil :**
+**Car360 réunit tous vos documents et le suivi quotidien de vos véhicules sous un seul toit, 100 % sur votre smartphone :**
 
-1. **Onboarding guidé** : enregistrez votre véhicule (manuellement ou par scan du permis de circulation / carte grise), puis importez vos contrats.
-2. **Extraction locale légère (OCR + règles + SLM on-device)** : Car360 extrait les données clés de vos contrats d'assurance, de leasing/crédit et de garanties directement sur votre smartphone, **sans jamais envoyer vos documents dans le cloud**, avec validation humaine obligatoire.
-3. **Onglet « Marche à suivre » (Assistant Sinistre)** : *pare-brise fissuré sur un parking, accrochage, pneu crevé ou panne ?* Sélectionnez le sinistre : un moteur déterministe croise toutes vos polices actives, propose la meilleure couverture (franchise la plus favorable, protection bonus), affiche le numéro d'appel direct et indique s'il faut contacter la police (`117` / `112`).
-4. **Assurances & Garanties** : vue consolidée multi-polices (couvertures, franchises, mensualités, exclusions, préavis de résiliation) et suivi des garanties.
-5. **Leasing, Crédit & Financement** : informations contractuelles, tableau d'amortissement / valeurs de rachat, suivi du plafond kilométrique et options.
-6. **Entretien, Pneus & Accessoires** : saisie manuelle rapide (appoint d'huile, services périodiques concessionnaire, réparations, accessoires), suivi des jeux de pneus été/hiver et rappels d'échéances.
-7. **Coffre-fort documentaire chiffré** : tous vos PDF et photos consultables hors-ligne et exportables dans une sauvegarde chiffrée portable.
+1. **Onboarding guidé** : choix du pays/devise (numéros d'urgence automatiques `117`/`17`/`110`/`112`), enregistrement du véhicule (analyse locale du permis de circulation / carte grise PDF ou saisie rapide) et import initial des contrats.
+2. **Extraction documentaire locale hybride** : extraction PDF native hors-ligne (`pdfjs-dist`), parseurs déterministes (permis/carte grise, polices multi-couvertures, contrats de leasing + tableaux d'amortissement, garanties, factures), adaptateur SLM local INT4 opt-in vérifié par **SHA-256** et **validation humaine obligatoire**.
+3. **Onglet « Marche à suivre » (Sinistre & Urgences)** : *pare-brise fissuré sur un parking, accrochage, crevaison ou panne ?* Un moteur **100 % déterministe** croise toutes vos polices actives, recommande la meilleure couverture (franchise la plus basse, sans impact bonus), affiche l'appel direct 1 tap, recommande d'appeler la police si nécessaire et signale le seuil de déclaration du bailleur de leasing.
+4. **Contrats (Assurances, Garanties & Financement)** : multi-polices cumulables, préavis de résiliation `.ics`, garanties, contrat de leasing/crédit/comptant, tableau d'amortissement & rachat anticipé et simulateur rachat vs restitution.
+5. **Entretien, Pneus & Accessoires** : saisie manuelle rapide (huile, services périodiques, freins, réparations), échéances `.ics`, jeux de roues été/hiver/4 saisons + suivi de resserrage, et accessoires.
+6. **Coffre-fort chiffré & Centre RGPD/nLPD** : chiffrement local **AES-256-GCM** (clé maître non-extractible), verrouillage local **Argon2id** + hook biométrique, sauvegarde portable chiffrée `.car360backup` (**Argon2id + AES-256-GCM**), export JSON de portabilité et purge irréversible en 1 action.
+
+---
+
+## Télécharger l'APK Android (test)
+
+Chaque push sur `main` compile et publie automatiquement l'APK Android de test :
+- **Dernière Release (`apk-main`)** : https://github.com/kmdn-ch/Car360/releases/tag/apk-main
+
+---
+
+## Développement local
+
+Prérequis : **Node.js 22+** (et JDK 21 + Android SDK 36 pour compiler l'APK localement, ou Xcode pour iOS).
+
+```bash
+npm ci
+npm run dev          # Prévisualisation mobile locale (http://localhost:5173)
+npm run typecheck    # Vérification TypeScript strict
+npm run lint         # ESLint
+npm test             # Suite Vitest (30 tests unitaires & flux UI sur fixtures synthétiques)
+npm run build        # Build production + Service Worker PWA
+npx cap sync         # Synchronisation Android & iOS (SPM)
+```
+
+Compiler l'APK Android en local :
+
+```bash
+cd android
+./gradlew assembleDebug
+```
 
 ---
 
 ## Confidentialité : RGPD (UE) & nLPD (Suisse)
 
-Car360 est conçu selon les principes **Privacy by Design & by Default** :
-- **Zéro serveur, zéro compte, zéro télémétrie** : vos documents et données ne quittent jamais votre appareil.
-- **IA 100 % locale** : OCR natif OS + parseurs déterministes + modèle de langage léger (SLM quantifié INT4 optionnel) exécuté sur l'appareil.
-- **Chiffrement au repos & sauvegardes chiffrées** : stockage local chiffré et export portable protégé par mot de passe.
-- **Contrôle total** : validation humaine des extractions, export complet (portabilité) et purge sécurisée en un clic (droit à l'effacement).
+- **Zéro serveur, zéro compte, zéro télémétrie, zéro CDN externe** (polices bundlées localement).
+- **Android `allowBackup="false"` & `usesCleartextTraffic="false"`** : aucune copie silencieuse de vos données vers un cloud tiers.
+- **Chiffrement au repos** : base structurée et coffre-fort documentaire chiffrés en **AES-256-GCM** + contrôle d'intégrité **SHA-256**.
+- **Droits natifs** : validation humaine (exactitude), export `.car360backup` / JSON (portabilité) et purge sécurisée complète (effacement).
 
 Voir [PRIVACY.md](./PRIVACY.md) et [SECURITY.md](./SECURITY.md).
 
@@ -40,29 +68,15 @@ Voir [PRIVACY.md](./PRIVACY.md) et [SECURITY.md](./SECURITY.md).
 ## Architecture & Documentation
 
 - **Architecture globale** : [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md)
+- **Bridges natifs Android / iOS** : [docs/NATIVE-BRIDGES.md](./docs/NATIVE-BRIDGES.md)
 - **Schémas d'extraction documentaire** : [docs/schemas/extraction-contracts.md](./docs/schemas/extraction-contracts.md)
-- **Mémoire projet & Feuille de route** : [docs/memory/README.md](./docs/memory/README.md)
-  - [Vision & Périmètre](./docs/memory/01-vision-and-scope.md)
-  - [Architecture Technique Cible](./docs/memory/02-architecture.md)
-  - [Décisions d'Architecture (ADR)](./docs/memory/03-decisions-adr.md)
-  - [Conformité RGPD & nLPD](./docs/memory/04-privacy-gdpr-nlpd.md)
-  - [Contexte Actif](./docs/memory/05-active-context.md)
-  - [Feuille de Route](./docs/memory/06-roadmap-progress.md)
+- **Mémoire projet, ADR & Feuille de route** : [docs/memory/README.md](./docs/memory/README.md)
 - **Configuration Gemini / Antigravity** : [GEMINI.md](./GEMINI.md)
-
----
-
-## Stack prévue
-
-- **Frontend** : React 19, TypeScript (strict), Vite, Tailwind CSS 4, Zod, `i18next` (FR en v1, prêt pour DE/IT/EN)
-- **Mobile & Hors-ligne** : Capacitor 8 (Android & iOS) + PWA
-- **Stockage** : SQLite chiffré (SQLCipher) + coffre-fort fichiers AES-256-GCM
-- **Intelligence documentaire locale** : extraction texte PDF native + OCR OS (Apple Vision / Google ML Kit / fallback WASM) + parseurs déterministes + adaptateur SLM on-device opt-in
 
 ---
 
 ## Contribuer & Licence
 
-Les contributions sont les bienvenues dès l'ouverture publique du dépôt — consultez [CONTRIBUTING.md](./CONTRIBUTING.md) (en particulier la règle stricte **zéro donnée personnelle réelle** dans les fixtures et PR).
+Consultez [CONTRIBUTING.md](./CONTRIBUTING.md) avant d'ouvrir une Pull Request (règle stricte **zéro donnée personnelle réelle** et **zéro logo tiers**).
 
 Distribué sous licence **MIT** — voir [LICENSE](./LICENSE).

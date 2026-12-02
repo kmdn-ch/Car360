@@ -1,0 +1,20 @@
+name: Proposition d'amélioration
+description: Proposer une nouvelle fonctionnalité, une langue ou un parseur documentaire.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > **Principes Car360** : 100 % hors-ligne, local-only, zéro télémétrie, i18n, et aucune donnée personnelle réelle dans les exemples.
+  - type: textarea
+    id: need
+    attributes:
+      label: Besoin / cas d'usage
+      placeholder: Quel problème quotidien cette évolution résout-elle ?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Piste d'implémentation ou format anonymisé (optionnel)
+      placeholder: Exemple de structure anonymisée ou comportement souhaité...

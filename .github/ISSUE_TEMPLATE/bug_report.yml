@@ -1,0 +1,32 @@
+name: Rapport de bug
+description: Signaler un dysfonctionnement dans Car360 (sans jamais joindre de document personnel réel).
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > **Rappel RGPD / nLPD** : Ne joignez **jamais** de vrai contrat, permis de circulation, plaque, VIN, facture ou capture contenant vos données personnelles. Utilisez uniquement des données fictives.
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Plateforme
+      options:
+        - Android (APK)
+        - iOS
+        - PWA / Navigateur
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: Description du bug
+      placeholder: Décrivez ce qui s'est produit et ce qui était attendu...
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Étapes de reproduction (avec données fictives)
+      placeholder: "1. Ouvrir...\n2. Cliquer sur..."
+    validations:
+      required: true
