@@ -1,11 +1,19 @@
-# Car360
+<p align="center">
+  <img src="./docs/assets/car360-logo.jpg" alt="Car360" width="240" />
+</p>
 
-> **Application Open Source native mobile (Android, iOS & PWA) pour la gestion quotidienne, 100 % hors-ligne et confidentielle de vos véhicules — avec extraction locale de contrats (OCR + règles + SLM on-device).**
+<h1 align="center">Car360</h1>
 
-![Licence MIT](https://img.shields.io/badge/licence-MIT-blue.svg)
-![Offline-First](https://img.shields.io/badge/offline--first-100%25%20local-18A96B.svg)
-![Conformité](https://img.shields.io/badge/confidentialit%C3%A9-RGPD%20%26%20nLPD-0066FF.svg)
-![Statut](https://img.shields.io/badge/statut-v0.1%20Open%20Source%20%C2%B7%20Android%20%26%20iOS-18A96B.svg)
+<p align="center">
+  <strong>Application Open Source native mobile (Android, iOS &amp; PWA) pour la gestion quotidienne, 100 % hors-ligne et confidentielle de vos véhicules — avec extraction locale de contrats (OCR + règles + SLM on-device).</strong>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/licence-MIT-blue.svg" alt="Licence MIT" />
+  <img src="https://img.shields.io/badge/offline--first-100%25%20local-18A96B.svg" alt="Offline-First" />
+  <img src="https://img.shields.io/badge/confidentialit%C3%A9-RGPD%20%26%20nLPD-0066FF.svg" alt="RGPD &amp; nLPD" />
+  <img src="https://img.shields.io/badge/statut-v0.1%20Open%20Source%20%C2%B7%20Android%20%26%20iOS-18A96B.svg" alt="Statut" />
+</p>
 
 ---
 
