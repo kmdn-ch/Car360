@@ -1,0 +1,100 @@
+name: Build iOS IPA
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-ios:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Inspect Xcode & iOS SDK toolchain
+        run: |
+          xcodebuild -version
+          xcodebuild -showsdks
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Run quality checks before packaging
+        run: |
+          npm run typecheck
+          npm run lint
+          npm test
+
+      - name: Build production web assets
+        run: npm run build
+
+      - name: Sync Capacitor iOS project (Swift Package Manager)
+        run: npx cap sync ios
+
+      - name: Build unsigned iOS Release app (iphoneos)
+        run: |
+          xcodebuild \
+            -project ios/App/App.xcodeproj \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath ios/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            PROVISIONING_PROFILE_SPECIFIER="" \
+            build
+
+      - name: Package unsigned IPA
+        run: |
+          APP_PATH="ios/DerivedData/Build/Products/Release-iphoneos/App.app"
+          test -d "$APP_PATH"
+          rm -rf Payload Car360-iOS-unsigned.ipa
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/App.app
+          zip -r -y Car360-iOS-unsigned.ipa Payload
+          ls -lh Car360-iOS-unsigned.ipa
+
+      - name: Upload Car360 iOS IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: car360-ios-unsigned-ipa
+          path: Car360-iOS-unsigned.ipa
+          retention-days: 30
+
+      - name: Publish Car360-iOS-unsigned.ipa to GitHub Release (ios-main)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="ios-main"
+          SHORT_SHA="${GITHUB_SHA::7}"
+          BUILD_DATE="$(date -u '+%Y-%m-%d %H:%M UTC')"
+          NOTES="Build automatique iOS (IPA non signé, compilé via Xcode sur macOS) depuis \`main\` (commit \`${SHORT_SHA}\`, ${BUILD_DATE}). Pour installer sur iPhone sans compte Apple Developer payant : sideload via AltStore, SideStore ou Sideloadly (avec votre identifiant Apple gratuit), ou re-signer via Xcode pour TestFlight / App Store. Application 100 % hors-ligne, chiffrée localement (AES-256-GCM)."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" Car360-iOS-unsigned.ipa --clobber
+            gh release edit "$TAG" --notes "$NOTES" --prerelease
+          else
+            gh release create "$TAG" Car360-iOS-unsigned.ipa \
+              --target "$GITHUB_SHA" \
+              --title "Car360 iOS IPA (non signé · main)" \
+              --notes "$NOTES" \
+              --prerelease
+          fi

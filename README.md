@@ -24,10 +24,11 @@ Les informations vitales d'une voiture sont éparpillées partout : permis de ci
 
 ---
 
-## Télécharger l'APK Android (test)
+## Télécharger les builds mobiles (Android & iOS)
 
-Chaque push sur `main` compile et publie automatiquement l'APK Android de test :
-- **Dernière Release (`apk-main`)** : https://github.com/kmdn-ch/Car360/releases/tag/apk-main
+Chaque push sur `main` compile et publie automatiquement les paquets natifs de test :
+- **Android (`Car360.apk`)** : https://github.com/kmdn-ch/Car360/releases/tag/apk-main
+- **iOS (`Car360-iOS-unsigned.ipa`, compilé via Xcode sur macOS)** : https://github.com/kmdn-ch/Car360/releases/tag/ios-main — installable sur iPhone via **AltStore / SideStore / Sideloadly** (identifiant Apple gratuit) ou re-signable dans Xcode pour TestFlight / App Store.
 
 ---
 
@@ -57,7 +58,7 @@ cd android
 ## Confidentialité : RGPD (UE) & nLPD (Suisse)
 
 - **Zéro serveur, zéro compte, zéro télémétrie, zéro CDN externe** (polices bundlées localement).
-- **Android `allowBackup="false"` & `usesCleartextTraffic="false"`** : aucune copie silencieuse de vos données vers un cloud tiers.
+- **Durcissement natif Android & iOS** : `allowBackup="false"` / `usesCleartextTraffic="false"` (Android), `NSAllowsArbitraryLoads="false"` / `UIFileSharingEnabled="false"` (iOS) — aucune copie silencieuse ni trafic non chiffré.
 - **Chiffrement au repos** : base structurée et coffre-fort documentaire chiffrés en **AES-256-GCM** + contrôle d'intégrité **SHA-256**.
 - **Droits natifs** : validation humaine (exactitude), export `.car360backup` / JSON (portabilité) et purge sécurisée complète (effacement).
 
