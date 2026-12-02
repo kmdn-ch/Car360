@@ -1,14 +1,16 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   ArrowLeft,
   FolderClosed,
   LayoutGrid,
+  Pencil,
   Settings,
   ShieldAlert,
   ShieldCheck,
   Wrench,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { VehicleEditModal } from '../features/vehicles/VehicleEditModal';
 import { useGarage, type AppTabId } from './GarageProvider';
 
 interface NavItem {
@@ -44,6 +46,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({
   } = useGarage();
 
   const isSettings = activeTab === 'settings';
+  const [editVehicleOpen, setEditVehicleOpen] = useState(false);
 
   return (
     <div className="min-h-dvh w-full bg-[#05070B] flex justify-center">
@@ -106,14 +109,26 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({
             </div>
 
             {!isSettings && (
-              <button
-                type="button"
-                onClick={() => setActiveTab('settings')}
-                aria-label={t('nav.settings')}
-                className="flex h-9 w-9 items-center justify-center rounded-[4px] text-slate-400 hover:bg-white/[0.06] hover:text-white transition-colors cursor-pointer"
-              >
-                <Settings className="h-[18px] w-[18px]" />
-              </button>
+              <div className="flex items-center gap-0.5 shrink-0">
+                {activeVehicle && (
+                  <button
+                    type="button"
+                    onClick={() => setEditVehicleOpen(true)}
+                    aria-label={t('vehicle.editBtn')}
+                    className="flex h-9 w-9 items-center justify-center rounded-[4px] text-slate-400 hover:bg-white/[0.06] hover:text-white transition-colors cursor-pointer"
+                  >
+                    <Pencil className="h-[16px] w-[16px]" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('settings')}
+                  aria-label={t('nav.settings')}
+                  className="flex h-9 w-9 items-center justify-center rounded-[4px] text-slate-400 hover:bg-white/[0.06] hover:text-white transition-colors cursor-pointer"
+                >
+                  <Settings className="h-[18px] w-[18px]" />
+                </button>
+              </div>
             )}
           </div>
         </header>
@@ -157,6 +172,12 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({
             })}
           </div>
         </nav>
+
+        {/* Active Vehicle Quick Edit Sheet */}
+        <VehicleEditModal
+          vehicle={editVehicleOpen ? activeVehicle : null}
+          onClose={() => setEditVehicleOpen(false)}
+        />
 
         {/* Subtle Native Toast */}
         {toast && (

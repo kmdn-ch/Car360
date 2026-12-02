@@ -59,6 +59,26 @@ describe('Car360 Mobile-Native UI flows (Onboarding -> Garage -> Contracts -> In
       expect(screen.getByText('VD 900123')).toBeInTheDocument();
     });
 
+    // 4b. Edit active vehicle nickname & license plate from top bar
+    fireEvent.click(
+      screen.getByRole('button', { name: /Modifier le véhicule/i })
+    );
+    await waitFor(() => {
+      expect(screen.getByLabelText(/Surnom/i)).toBeInTheDocument();
+    });
+    fireEvent.change(screen.getByLabelText(/Surnom/i), {
+      target: { value: 'Familiale Demo' },
+    });
+    fireEvent.change(screen.getByLabelText(/Plaque/i), {
+      target: { value: 'GE 456789' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Enregistrer/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Familiale Demo')).toBeInTheDocument();
+      expect(screen.getByText('GE 456789')).toBeInTheDocument();
+    });
+
     // 5. Go to Contrats (default sub-tab = Assurances) & add policy
     fireEvent.click(screen.getByRole('button', { name: /Contrats/i }));
 

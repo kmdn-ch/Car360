@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Download, Lock, Plus, Trash2, Upload } from 'lucide-react';
+import { Download, Lock, Pencil, Plus, Trash2, Upload } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useGarage } from '../../app/GarageProvider';
+import { VehicleEditModal } from '../vehicles/VehicleEditModal';
 import { COUNTRY_PROFILES } from '../../domain/presets/countries';
 import type { CountryCode, FuelType, Vehicle } from '../../domain/schemas';
 import {
@@ -60,8 +61,9 @@ export const SettingsView: React.FC = () => {
   const [sideloadTargetId, setSideloadTargetId] =
     useState<string>('qwen-2.5-1.5b-q4');
 
-  // Add vehicle modal
+  // Add / Edit vehicle modals
   const [addVehOpen, setAddVehOpen] = useState(false);
+  const [editingVehicle, setEditingVehicle] = useState<Vehicle | null>(null);
   const [vMake, setVMake] = useState('');
   const [vModel, setVModel] = useState('');
   const [vFuel, setVFuel] = useState<FuelType>('petrol');
@@ -258,24 +260,34 @@ export const SettingsView: React.FC = () => {
                     {v.plateNumber ? ` · ${v.plateNumber}` : ''}
                   </div>
                 </div>
-                {isActive ? (
-                  <span className="text-[11px] font-medium text-emerald-400">
-                    {t('settings.activeBadge')}
-                  </span>
-                ) : (
+                <div className="flex items-center gap-2 shrink-0">
+                  {isActive ? (
+                    <span className="text-[11px] font-medium text-emerald-400">
+                      {t('settings.activeBadge')}
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateState((prev) => ({
+                          ...prev,
+                          settings: { ...prev.settings, activeVehicleId: v.id },
+                        }))
+                      }
+                      className="rounded-[4px] border border-white/[0.12] px-2.5 py-1 text-[11px] text-slate-200 cursor-pointer"
+                    >
+                      {t('settings.switchBtn')}
+                    </button>
+                  )}
                   <button
                     type="button"
-                    onClick={() =>
-                      updateState((prev) => ({
-                        ...prev,
-                        settings: { ...prev.settings, activeVehicleId: v.id },
-                      }))
-                    }
-                    className="rounded-[4px] border border-white/[0.12] px-2.5 py-1 text-[11px] text-slate-200 cursor-pointer"
+                    onClick={() => setEditingVehicle(v)}
+                    aria-label={`${t('vehicle.editBtn')} ${v.nickname || `${v.make} ${v.model}`}`}
+                    className="flex h-7 w-7 items-center justify-center rounded-[4px] border border-white/[0.12] text-slate-300 hover:bg-white/[0.06] hover:text-white cursor-pointer"
                   >
-                    {t('settings.switchBtn')}
+                    <Pencil className="h-3.5 w-3.5" />
                   </button>
-                )}
+                </div>
               </div>
             );
           })}
@@ -607,6 +619,12 @@ export const SettingsView: React.FC = () => {
           </div>
         </form>
       </Modal>
+
+      {/* Edit Vehicle Modal */}
+      <VehicleEditModal
+        vehicle={editingVehicle}
+        onClose={() => setEditingVehicle(null)}
+      />
 
       {/* Purge Confirmation Modal */}
       <Modal

@@ -58,6 +58,25 @@
     "hydrogen": "Hydrogène",
     "other": "Autre"
   },
+  "vehicle": {
+    "editTitle": "Modifier le véhicule",
+    "editBtn": "Modifier le véhicule",
+    "updatedToast": "Véhicule mis à jour",
+    "deletedToast": "Véhicule supprimé",
+    "deleteBtn": "Supprimer ce véhicule",
+    "deleteConfirmBtn": "Confirmer la suppression du véhicule",
+    "technicalSection": "Caractéristiques techniques",
+    "trimLabel": "Finition / Version",
+    "yearLabel": "Année",
+    "colorLabel": "Couleur",
+    "registrationSerialLabel": "N° de permis / matricule",
+    "powerKwLabel": "Puissance (kW)",
+    "displacementCcLabel": "Cylindrée (cm³)",
+    "oilSpecLabel": "Norme huile moteur",
+    "tirePressureLabel": "Pression des pneus",
+    "invalidVinError": "Le n° de châssis (VIN) doit contenir 17 caractères alphanumériques (sans I, O, Q).",
+    "validationError": "Veuillez vérifier les champs saisis."
+  },
   "onboarding": {
     "stepLabel": "Étape {{current}} / {{total}}",
     "welcomeTitle": "Bienvenue dans Car360",
