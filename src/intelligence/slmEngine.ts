@@ -177,14 +177,55 @@ const SlmMaintenanceInvoiceEnrichmentSchema = z.object({
 const SYSTEM_PROMPT =
   'You are an offline vehicle document analyst. Read French, German, Italian or English documents carefully and return ONLY one valid JSON object matching the requested schema. Omit unknown keys or set them to null. Never invent values absent from the text.';
 
+const HIGH_SIGNAL_LINE_RE =
+  /(?:CHF|EUR|Fr\.?|€|\d+[.,]\d{2}|%|\b\d{1,2}[./-]\d{1,2}[./-]\d{4}\b|\b\d{4}-\d{2}-\d{2}\b|leasing|bailleur|mensualit|redevance|loyer|dur[ée]e|r[ée]siduelle|rachat|amortissement|capital|solde|kilom[ée]tr|taux|assureur|police|franchise|casco|glace|parc|sinistre|prime|cotisation|marque|mod[èe]le|ch[âa]ssis|vin|plaque|immatriculation|carburant|puissance|cylindr[ée]e|\bP\.3\b|\bD\.1\b|\bD\.3\b|garantie|facture|total)/i;
+
+/**
+ * Packs the highest-signal lines from ALL pages (up to ~4500 chars) so multi-page
+ * bank/leasing/insurance PDFs never lose their summary or schedule pages behind
+ * boilerplate cover text.
+ */
+export function selectHighSignalContext(
+  ocrResult: DocumentOcrResult,
+  maxChars = 4500
+): string {
+  const full = ocrResult.pages
+    .map((p) => `[Page ${p.pageNumber}]\n${p.rawText}`)
+    .join('\n\n');
+  if (full.length <= maxChars) return full;
+
+  const chunks: string[] = [];
+  let total = 0;
+
+  for (const page of ocrResult.pages) {
+    const lines = page.rawText
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    const picked = lines.filter(
+      (line, idx) => idx < 4 || HIGH_SIGNAL_LINE_RE.test(line)
+    );
+    if (picked.length === 0) continue;
+    const block = `[Page ${page.pageNumber}]\n${picked.join('\n')}`;
+    if (total + block.length > maxChars) {
+      const remaining = maxChars - total;
+      if (remaining > 120) {
+        chunks.push(block.slice(0, remaining));
+      }
+      break;
+    }
+    chunks.push(block);
+    total += block.length + 2;
+  }
+
+  return chunks.length > 0 ? chunks.join('\n\n') : full.slice(0, maxChars);
+}
+
 export function buildCompactSlmPrompt(
   kind: DocumentKind,
   ocrResult: DocumentOcrResult
 ): string {
-  const truncatedText = ocrResult.pages
-    .map((p) => `[Page ${p.pageNumber}]\n${p.rawText}`)
-    .join('\n\n')
-    .slice(0, 6000);
+  const truncatedText = selectHighSignalContext(ocrResult, 4500);
 
   switch (kind) {
     case 'insurance_policy':
@@ -217,7 +258,7 @@ export function extractJsonBlock(rawOutput: string): unknown {
 }
 
 function shouldFill<T>(field: { value: T | null; confidence: number }): boolean {
-  return field.value === null || field.confidence < 0.85;
+  return field.value === null || field.confidence < 0.75;
 }
 
 /**
@@ -291,7 +332,7 @@ export class HybridSlmIntelligenceEngine implements DocumentIntelligenceEngine {
     const rawJson = await this.runtime.generateJson({
       systemPrompt: SYSTEM_PROMPT,
       userPrompt: buildCompactSlmPrompt(baseline.detectedKind, params.ocrResult),
-      maxTokens: 900,
+      maxTokens: 512,
     });
 
     const parsedRaw = extractJsonBlock(rawJson);

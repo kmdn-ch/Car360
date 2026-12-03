@@ -33,6 +33,7 @@ export const DocumentsVaultView: React.FC = () => {
     activeVehicle,
     vault,
     modelManager,
+    setActiveTab,
     updateState,
     ingestDocumentForActiveVehicle,
     reanalyzeStoredDocument,
@@ -42,6 +43,7 @@ export const DocumentsVaultView: React.FC = () => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [filter, setFilter] = useState<'all' | DocumentKind>('all');
   const [analyzing, setAnalyzing] = useState(false);
+  const [analysisStage, setAnalysisStage] = useState<string | null>(null);
   const [reanalyzingId, setReanalyzingId] = useState<string | null>(null);
   const [installedModel, setInstalledModel] =
     useState<InstalledModelRecord | null>(null);
@@ -69,15 +71,28 @@ export const DocumentsVaultView: React.FC = () => {
 
   if (!activeVehicle) return null;
 
+  const formatStageLabel = (stage: string | null): string => {
+    if (!stage) return t('vault.analyzing');
+    if (stage === 'pdf') return t('vault.stagePdf');
+    if (stage.startsWith('ocr:')) {
+      return t('vault.stageOcr', { step: stage.slice(4) });
+    }
+    if (stage === 'ai') return t('vault.stageAi');
+    if (stage === 'rules') return t('vault.stageRules');
+    return t('vault.analyzing');
+  };
+
   const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
     setAnalyzing(true);
+    setAnalysisStage('pdf');
     try {
-      await ingestDocumentForActiveVehicle(file);
+      await ingestDocumentForActiveVehicle(file, undefined, setAnalysisStage);
     } finally {
       setAnalyzing(false);
+      setAnalysisStage(null);
     }
   };
 
@@ -150,6 +165,15 @@ export const DocumentsVaultView: React.FC = () => {
               {t('vault.aiReadyBadge', { model: installedModel.name })}
             </span>
           </div>
+          {installedModel.id === 'qwen-2.5-0.5b-q4' && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('settings')}
+              className="shrink-0 rounded-[4px] border border-emerald-500/35 px-2 py-0.5 text-[10px] font-medium text-emerald-200 hover:bg-emerald-500/15 cursor-pointer"
+            >
+              {t('vault.aiUpgradeBtn')}
+            </button>
+          )}
         </div>
       ) : (
         <div className="space-y-2 rounded-[6px] border border-white/[0.1] bg-[#0C1018] p-3">
@@ -220,7 +244,7 @@ export const DocumentsVaultView: React.FC = () => {
         className={`${primaryBtnClass} w-full`}
       >
         <FileUp className="h-4 w-4" />
-        {analyzing ? t('vault.analyzing') : t('vault.uploadCta')}
+        {analyzing ? formatStageLabel(analysisStage) : t('vault.uploadCta')}
       </button>
 
       {/* Filter Row */}

@@ -63,8 +63,15 @@ async function preprocessImageBlobForOcr(
 
   try {
     const bitmap = await createImageBitmap(blob);
-    const maxDim = 2200;
-    const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height));
+    const maxDim = 2400;
+    const minTargetDim = 1400;
+    const longest = Math.max(bitmap.width, bitmap.height);
+    let scale = 1;
+    if (longest > maxDim) {
+      scale = maxDim / longest;
+    } else if (longest < minTargetDim) {
+      scale = Math.min(2, minTargetDim / longest);
+    }
     const width = Math.max(1, Math.round(bitmap.width * scale));
     const height = Math.max(1, Math.round(bitmap.height * scale));
 
@@ -79,7 +86,9 @@ async function preprocessImageBlobForOcr(
 
     ctx.fillStyle = '#FFFFFF';
     ctx.fillRect(0, 0, width, height);
-    ctx.filter = 'grayscale(100%) contrast(135%)';
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.filter = 'grayscale(100%) contrast(145%) brightness(106%)';
     ctx.drawImage(bitmap, 0, 0, width, height);
     bitmap.close();
     return canvas;

@@ -34,8 +34,15 @@ export class ExtractionPipeline {
     ocrResult: DocumentOcrResult;
     hintKind?: DocumentKind;
     needsOcr?: boolean;
+    onProgress?: (stage: string) => void;
   }): Promise<PipelineAnalysisResult> {
-    const { documentId, ocrResult, hintKind, needsOcr = false } = params;
+    const {
+      documentId,
+      ocrResult,
+      hintKind,
+      needsOcr = false,
+      onProgress,
+    } = params;
     let fallbackUsed = false;
 
     for (let i = 0; i < this.engines.length; i += 1) {
@@ -46,6 +53,7 @@ export class ExtractionPipeline {
         const available = await engine.isAvailable();
         if (!available) continue;
 
+        onProgress?.(engine.kind === 'local_slm' ? 'ai' : 'rules');
         const envelope = await engine.extract({
           documentId,
           hintKind,
@@ -80,13 +88,18 @@ export class ExtractionPipeline {
     documentId: string;
     pdfBytes: Uint8Array;
     hintKind?: DocumentKind;
+    onProgress?: (stage: string) => void;
   }): Promise<PipelineAnalysisResult> {
-    const pdfOutput = await extractTextFromPdfBytes(params.pdfBytes);
+    const pdfOutput = await extractTextFromPdfBytes(
+      params.pdfBytes,
+      params.onProgress
+    );
     return this.analyzeOcrResult({
       documentId: params.documentId,
       ocrResult: pdfOutput.ocrResult,
       hintKind: params.hintKind,
       needsOcr: pdfOutput.needsOcr,
+      onProgress: params.onProgress,
     });
   }
 
@@ -95,7 +108,9 @@ export class ExtractionPipeline {
     imageBytes: Uint8Array;
     mimeType: string;
     hintKind?: DocumentKind;
+    onProgress?: (stage: string) => void;
   }): Promise<PipelineAnalysisResult> {
+    params.onProgress?.('ocr:1/1');
     const ocrResult = await runOfflineImageOcr(
       params.imageBytes,
       params.mimeType
@@ -108,6 +123,7 @@ export class ExtractionPipeline {
       ocrResult,
       hintKind: params.hintKind,
       needsOcr: totalChars < 15,
+      onProgress: params.onProgress,
     });
   }
 }

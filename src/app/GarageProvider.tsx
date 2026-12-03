@@ -71,11 +71,13 @@ export interface GarageContextValue {
   pendingReview: PendingReviewState | null;
   ingestDocumentForActiveVehicle: (
     file: File,
-    hintKind?: DocumentKind
+    hintKind?: DocumentKind,
+    onProgress?: (stage: string) => void
   ) => Promise<IngestedDocumentResult | null>;
   reanalyzeStoredDocument: (
     doc: VaultDocumentMeta,
-    hintKind?: DocumentKind
+    hintKind?: DocumentKind,
+    onProgress?: (stage: string) => void
   ) => Promise<IngestedDocumentResult | null>;
   changePendingReviewKind: (kind: DocumentKind) => Promise<void>;
   confirmPendingExtraction: (editedEnvelope: AnyExtractionEnvelope) => Promise<void>;
@@ -225,7 +227,8 @@ export const GarageProvider: React.FC<{ children: React.ReactNode }> = ({
   const ingestDocumentForActiveVehicle = useCallback(
     async (
       file: File,
-      hintKind?: DocumentKind
+      hintKind?: DocumentKind,
+      onProgress?: (stage: string) => void
     ): Promise<IngestedDocumentResult | null> => {
       const vehicleId =
         stateRef.current.settings.activeVehicleId ??
@@ -237,6 +240,7 @@ export const GarageProvider: React.FC<{ children: React.ReactNode }> = ({
         vehicleId,
         vault,
         hintKind,
+        onProgress,
       });
 
       await updateState((prev) => ({
@@ -262,12 +266,14 @@ export const GarageProvider: React.FC<{ children: React.ReactNode }> = ({
   const reanalyzeStoredDocument = useCallback(
     async (
       doc: VaultDocumentMeta,
-      hintKind?: DocumentKind
+      hintKind?: DocumentKind,
+      onProgress?: (stage: string) => void
     ): Promise<IngestedDocumentResult | null> => {
       const result = await reanalyzeVaultDocument({
         meta: doc,
         vault,
         hintKind,
+        onProgress,
       });
       if (!result) return null;
 

@@ -99,7 +99,7 @@ export interface PdfExtractionOutput {
   pageCount: number;
 }
 
-const MAX_OCR_SCANNED_PAGES = 4;
+const MAX_OCR_SCANNED_PAGES = 8;
 
 async function renderPdfPageToPngBytes(
   page: {
@@ -138,8 +138,10 @@ async function renderPdfPageToPngBytes(
  * Never loads external CDN resources or executes remote fetches.
  */
 export async function extractTextFromPdfBytes(
-  pdfBytes: Uint8Array
+  pdfBytes: Uint8Array,
+  onProgress?: (stage: string) => void
 ): Promise<PdfExtractionOutput> {
+  onProgress?.('pdf');
   const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
 
   if (
@@ -196,6 +198,7 @@ export async function extractTextFromPdfBytes(
           ocrPagesRun < MAX_OCR_SCANNED_PAGES
         ) {
           ocrPagesRun += 1;
+          onProgress?.(`ocr:${pageNum}/${Math.min(doc.numPages, MAX_OCR_SCANNED_PAGES)}`);
           try {
             const pngBytes = await renderPdfPageToPngBytes(
               page as unknown as Parameters<typeof renderPdfPageToPngBytes>[0],

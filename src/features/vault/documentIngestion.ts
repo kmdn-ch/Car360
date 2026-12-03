@@ -35,6 +35,7 @@ async function analyzeBytesInternal(params: {
   mimeType: string;
   bytes: Uint8Array;
   hintKind?: DocumentKind;
+  onProgress?: (stage: string) => void;
 }): Promise<{
   envelope: AnyExtractionEnvelope | null;
   ocrResult: DocumentOcrResult | null;
@@ -43,7 +44,7 @@ async function analyzeBytesInternal(params: {
   extractionStatus: VaultDocumentMeta['extractionStatus'];
   errorMessage?: string;
 }> {
-  const { documentId, filename, mimeType, bytes, hintKind } = params;
+  const { documentId, filename, mimeType, bytes, hintKind, onProgress } = params;
   const lowerName = filename.toLowerCase();
   const isPdf = mimeType === 'application/pdf' || lowerName.endsWith('.pdf');
   const isText = mimeType.startsWith('text/') || lowerName.endsWith('.txt');
@@ -57,6 +58,7 @@ async function analyzeBytesInternal(params: {
         documentId,
         pdfBytes: bytes,
         hintKind,
+        onProgress,
       });
       return {
         envelope: analysis.envelope,
@@ -73,6 +75,7 @@ async function analyzeBytesInternal(params: {
         documentId,
         ocrResult: buildOcrResultFromPages([rawText], 'os_ocr'),
         hintKind,
+        onProgress,
       });
       return {
         envelope: analysis.envelope,
@@ -89,6 +92,7 @@ async function analyzeBytesInternal(params: {
         imageBytes: bytes,
         mimeType: mimeType || 'image/jpeg',
         hintKind,
+        onProgress,
       });
       return {
         envelope: analysis.envelope,
@@ -123,8 +127,9 @@ export async function ingestAndAnalyzeFile(params: {
   vehicleId: string;
   vault: EncryptedDocumentVault;
   hintKind?: DocumentKind;
+  onProgress?: (stage: string) => void;
 }): Promise<IngestedDocumentResult> {
-  const { file, vehicleId, vault, hintKind } = params;
+  const { file, vehicleId, vault, hintKind, onProgress } = params;
   const documentId = createId('doc');
   const nowIso = new Date().toISOString();
   const bytes = await readFileAsBytes(file);
@@ -142,6 +147,7 @@ export async function ingestAndAnalyzeFile(params: {
     mimeType,
     bytes,
     hintKind,
+    onProgress,
   });
 
   const meta: VaultDocumentMeta = {
@@ -185,6 +191,7 @@ export async function reanalyzeVaultDocument(params: {
   meta: VaultDocumentMeta;
   vault: EncryptedDocumentVault;
   hintKind?: DocumentKind;
+  onProgress?: (stage: string) => void;
 }): Promise<IngestedDocumentResult | null> {
   const decrypted = await params.vault.getDocument(
     params.meta.id,
@@ -198,6 +205,7 @@ export async function reanalyzeVaultDocument(params: {
     mimeType: decrypted.mimeType,
     bytes: decrypted.bytes,
     hintKind: params.hintKind,
+    onProgress: params.onProgress,
   });
 
   return {
