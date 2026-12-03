@@ -44,29 +44,98 @@ export interface LocalSlmRuntime {
 }
 
 const optStr = (max = 160) =>
-  z.preprocess(
-    (v) => (typeof v === 'string' && v.trim().length > 0 ? v.trim() : undefined),
-    z.string().max(max).optional()
-  );
+  z
+    .preprocess(
+      (v) =>
+        typeof v === 'string' && v.trim().length > 0
+          ? v.trim().slice(0, max)
+          : undefined,
+      z.string().max(max).optional()
+    )
+    .catch(undefined);
 
 const optNum = () =>
-  z.preprocess((v) => {
-    if (typeof v === 'number' && Number.isFinite(v) && v >= 0) return v;
-    if (typeof v === 'string') {
-      const parsed = parseAmount(v);
-      return parsed !== null ? parsed : undefined;
-    }
-    return undefined;
-  }, z.number().min(0).optional());
+  z
+    .preprocess((v) => {
+      if (typeof v === 'number' && Number.isFinite(v) && v >= 0) return v;
+      if (typeof v === 'string') {
+        const parsed = parseAmount(v);
+        return parsed !== null ? parsed : undefined;
+      }
+      return undefined;
+    }, z.number().min(0).optional())
+    .catch(undefined);
 
 const optIsoDate = () =>
-  z.preprocess((v) => {
-    if (typeof v !== 'string' || !v.trim()) return undefined;
-    return parseFlexibleDate(v) ?? undefined;
-  }, z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional());
+  z
+    .preprocess((v) => {
+      if (typeof v !== 'string' || !v.trim()) return undefined;
+      return parseFlexibleDate(v) ?? undefined;
+    }, z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional())
+    .catch(undefined);
+
+const optStringList = (maxItemLen = 160) =>
+  z
+    .preprocess((v) => {
+      if (!Array.isArray(v)) return undefined;
+      const cleaned = v
+        .filter((x): x is string => typeof x === 'string')
+        .map((x) => x.trim().slice(0, maxItemLen))
+        .filter((x) => x.length >= 2);
+      return cleaned.length > 0 ? cleaned : undefined;
+    }, z.array(z.string()).optional())
+    .catch(undefined);
+
+function normalizeCoverageCategory(
+  raw: unknown
+): z.infer<typeof CoverageCategorySchema> | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const direct = CoverageCategorySchema.safeParse(raw.trim().toLowerCase());
+  if (direct.success) return direct.data;
+  const s = raw
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+  if (/responsabilit|\brc\b|liability|haftpflicht/.test(s)) return 'liability';
+  if (/collision|compl|vollkasko|tous\s*risques|full/.test(s)) return 'full_casco';
+  if (/partiel|teilkasko|partial|incendie|vol|grele/.test(s)) return 'partial_casco';
+  if (/glace|pare.?brise|glass|windshield|vetri/.test(s)) return 'glass';
+  if (/parc|parking|stationnement/.test(s)) return 'parking_damage';
+  if (/negligence|faute\s*grave|gross/.test(s)) return 'gross_negligence';
+  if (/assist|depann|roadside|panne/.test(s)) return 'roadside';
+  if (/jurid|legal|recht/.test(s)) return 'legal_protection';
+  if (/pneu|jante|tire|rim|reifen/.test(s)) return 'tire_rim';
+  if (/cle|key|schlussel/.test(s)) return 'key_protection';
+  if (/occupant|passager|conducteur/.test(s)) return 'occupants';
+  if (/effet|personnel|personal|objet/.test(s)) return 'personal_items';
+  if (/remplacement|replacement|pret/.test(s)) return 'replacement_car';
+  if (/location|rental|cdw/.test(s)) return 'rental_cdw';
+  return 'other';
+}
 
 const SlmClassificationSchema = z.object({
-  documentKind: DocumentKindSchema.optional(),
+  documentKind: DocumentKindSchema.optional().catch(undefined),
+});
+
+const SlmCoverageItemSchema = z.object({
+  category: z.preprocess(
+    normalizeCoverageCategory,
+    CoverageCategorySchema
+  ),
+  label: z.preprocess(
+    (v) => (typeof v === 'string' && v.trim().length >= 2 ? v.trim().slice(0, 160) : undefined),
+    z.string().min(2).max(160)
+  ),
+  isCovered: z.preprocess(
+    (v) => (typeof v === 'boolean' ? v : v === 'true' || v === 1 ? true : v === 'false' || v === 0 ? false : true),
+    z.boolean()
+  ),
+  deductibleAmount: optNum().nullable().optional().catch(null),
+  limitPerEvent: optNum().nullable().optional().catch(null),
+  bonusProtected: z.boolean().nullable().optional().catch(null),
+  policeReportRequired: z.boolean().nullable().optional().catch(null),
+  quote: optStr(200),
 });
 
 const SlmInsuranceEnrichmentSchema = z.object({
@@ -78,25 +147,17 @@ const SlmInsuranceEnrichmentSchema = z.object({
   monthlyPremium: optNum(),
   emergencyPhoneLocal: optStr(40),
   emergencyPhoneAbroad: optStr(40),
-  exclusions: z
-    .array(z.string().min(2).max(160))
-    .nullish()
-    .transform((v) => v ?? undefined),
+  exclusions: optStringList(160),
   additionalCoverages: z
-    .array(
-      z.object({
-        category: CoverageCategorySchema,
-        label: z.string().min(2).max(160),
-        isCovered: z.boolean(),
-        deductibleAmount: optNum().nullable().optional(),
-        limitPerEvent: optNum().nullable().optional(),
-        bonusProtected: z.boolean().nullable().optional(),
-        policeReportRequired: z.boolean().nullable().optional(),
-        quote: optStr(200),
-      })
-    )
-    .nullish()
-    .transform((v) => v ?? undefined),
+    .preprocess((v) => {
+      if (!Array.isArray(v)) return undefined;
+      const valid = v
+        .map((item) => SlmCoverageItemSchema.safeParse(item))
+        .filter((r) => r.success)
+        .map((r) => r.data);
+      return valid.length > 0 ? valid : undefined;
+    }, z.array(SlmCoverageItemSchema).optional())
+    .catch(undefined),
 });
 
 const SlmScheduleRowSchema = z.object({
@@ -108,17 +169,19 @@ const SlmScheduleRowSchema = z.object({
 });
 
 const SlmFinancingEnrichmentSchema = z.object({
-  financingType: z.enum(['leasing', 'loan']).nullish(),
+  financingType: z.enum(['leasing', 'loan']).nullish().catch(undefined),
   lenderName: optStr(120),
   contractNumber: optStr(80),
   dealerName: optStr(120),
   currency: optStr(8),
   startDate: optIsoDate(),
   endDate: optIsoDate(),
-  durationMonths: z.preprocess((v) => {
-    const n = typeof v === 'number' ? v : typeof v === 'string' ? Number.parseInt(v, 10) : NaN;
-    return Number.isFinite(n) && n >= 1 && n <= 240 ? Math.round(n) : undefined;
-  }, z.number().int().min(1).max(240).optional()),
+  durationMonths: z
+    .preprocess((v) => {
+      const n = typeof v === 'number' ? v : typeof v === 'string' ? Number.parseInt(v, 10) : NaN;
+      return Number.isFinite(n) && n >= 1 && n <= 240 ? Math.round(n) : undefined;
+    }, z.number().int().min(1).max(240).optional())
+    .catch(undefined),
   netVehiclePrice: optNum(),
   downPayment: optNum(),
   monthlyPayment: optNum(),
@@ -128,14 +191,17 @@ const SlmFinancingEnrichmentSchema = z.object({
   annualKmAllowance: optNum(),
   excessKmFee: optNum(),
   damageNotificationThreshold: optNum(),
-  includedOptions: z
-    .array(z.string().min(2).max(160))
-    .nullish()
-    .transform((v) => v ?? undefined),
+  includedOptions: optStringList(160),
   scheduleRows: z
-    .array(SlmScheduleRowSchema)
-    .nullish()
-    .transform((v) => v ?? undefined),
+    .preprocess((v) => {
+      if (!Array.isArray(v)) return undefined;
+      const valid = v
+        .map((row) => SlmScheduleRowSchema.safeParse(row))
+        .filter((r) => r.success)
+        .map((r) => r.data);
+      return valid.length > 0 ? valid : undefined;
+    }, z.array(SlmScheduleRowSchema).optional())
+    .catch(undefined),
 });
 
 const SlmRegistrationEnrichmentSchema = z.object({
@@ -143,7 +209,7 @@ const SlmRegistrationEnrichmentSchema = z.object({
   model: optStr(120),
   plateNumber: optStr(32),
   vin: optStr(32),
-  fuelType: FuelTypeSchema.nullish(),
+  fuelType: FuelTypeSchema.nullish().catch(undefined),
   firstRegistrationDate: optIsoDate(),
   color: optStr(80),
   powerKw: optNum(),
@@ -154,7 +220,7 @@ const SlmRegistrationEnrichmentSchema = z.object({
 const SlmWarrantyEnrichmentSchema = z.object({
   title: optStr(160),
   provider: optStr(120),
-  category: WarrantyCategorySchema.nullish(),
+  category: WarrantyCategorySchema.nullish().catch(undefined),
   startDate: optIsoDate(),
   endDate: optIsoDate(),
   maxKm: optNum(),
@@ -166,12 +232,9 @@ const SlmMaintenanceInvoiceEnrichmentSchema = z.object({
   date: optIsoDate(),
   odometerKm: optNum(),
   totalAmount: optNum(),
-  category: MaintenanceCategorySchema.nullish(),
+  category: MaintenanceCategorySchema.nullish().catch(undefined),
   title: optStr(160),
-  lineItems: z
-    .array(z.string().min(2).max(200))
-    .nullish()
-    .transform((v) => v ?? undefined),
+  lineItems: optStringList(200),
 });
 
 const SYSTEM_PROMPT =
@@ -246,15 +309,96 @@ export function extractJsonBlock(rawOutput: string): unknown {
   const fenced = rawOutput.match(/```(?:json)?\s*([\s\S]*?)```/i);
   const candidate = (fenced?.[1] ?? rawOutput).trim();
   const firstBrace = candidate.indexOf('{');
+  if (firstBrace === -1) return null;
+
   const lastBrace = candidate.lastIndexOf('}');
-  if (firstBrace === -1 || lastBrace === -1 || lastBrace <= firstBrace) {
-    return null;
+  if (lastBrace > firstBrace) {
+    try {
+      return JSON.parse(candidate.slice(firstBrace, lastBrace + 1));
+    } catch {
+      // Fall through to truncation recovery below
+    }
   }
-  try {
-    return JSON.parse(candidate.slice(firstBrace, lastBrace + 1));
-  } catch {
-    return null;
+
+  // Graceful truncation recovery if maxTokens cut off the closing brace/bracket
+  const tail = candidate.slice(firstBrace);
+  const lastComma = tail.lastIndexOf(',');
+  if (lastComma > 0) {
+    const trimmed = tail.slice(0, lastComma).replace(/,\s*$/, '');
+    const stack: ('{' | '[')[] = [];
+    let inString = false;
+    let escaped = false;
+    let valid = true;
+    for (const ch of trimmed) {
+      if (escaped) {
+        escaped = false;
+        continue;
+      }
+      if (ch === '\\' && inString) {
+        escaped = true;
+        continue;
+      }
+      if (ch === '"') {
+        inString = !inString;
+        continue;
+      }
+      if (inString) continue;
+      if (ch === '{' || ch === '[') {
+        stack.push(ch);
+      } else if (ch === '}') {
+        if (stack.pop() !== '{') {
+          valid = false;
+          break;
+        }
+      } else if (ch === ']') {
+        if (stack.pop() !== '[') {
+          valid = false;
+          break;
+        }
+      }
+    }
+    if (valid && !inString && stack.length > 0) {
+      const closing = stack
+        .reverse()
+        .map((c) => (c === '{' ? '}' : ']'))
+        .join('');
+      try {
+        return JSON.parse(trimmed + closing);
+      } catch {
+        return null;
+      }
+    }
   }
+
+  return null;
+}
+
+function hasSparseBaseline(envelope: AnyExtractionEnvelope): boolean {
+  if (envelope.warnings.includes('document_kind_uncertain_fallback_invoice_parser')) {
+    return true;
+  }
+  if (envelope.detectedKind === 'financing_contract') {
+    const p = envelope.payload as FinancingContractExtraction;
+    const filled = [
+      p.lenderName.value,
+      p.monthlyPayment.value,
+      p.durationMonths.value,
+      p.residualValue.value,
+      p.amortizationSchedule.rows.length >= 2 ? 'rows' : null,
+    ].filter(Boolean).length;
+    return filled < 2;
+  }
+  if (envelope.detectedKind === 'insurance_policy') {
+    const p = envelope.payload as InsurancePolicyExtraction;
+    const filled = [
+      p.insurerName.value,
+      p.policyNumber.value,
+      p.annualPremium.value,
+      p.coverages.length > 0 ? 'covs' : null,
+    ].filter(Boolean).length;
+    return filled < 2;
+  }
+  return false;
 }
 
 function shouldFill<T>(field: { value: T | null; confidence: number }): boolean {
@@ -293,21 +437,17 @@ export class HybridSlmIntelligenceEngine implements DocumentIntelligenceEngine {
   }): Promise<AnyExtractionEnvelope> {
     let baseline = await this.rulesEngine.extract(params);
 
-    // Step 1: If no hint was provided and deterministic classification was uncertain, ask local AI
-    if (
-      (!params.hintKind || params.hintKind === 'other') &&
-      baseline.warnings.includes('document_kind_uncertain_fallback_invoice_parser')
-    ) {
-      const sampleText = params.ocrResult.pages
-        .map((p) => p.rawText)
-        .join('\n')
-        .slice(0, 2500);
+    // Step 1: If no hint was provided and deterministic classification was uncertain
+    // OR yielded a near-empty baseline (e.g. insurance contract misclassified as leasing),
+    // ask the local AI to classify the document before running field extraction.
+    if ((!params.hintKind || params.hintKind === 'other') && hasSparseBaseline(baseline)) {
+      const sampleText = selectHighSignalContext(params.ocrResult, 1600);
       if (sampleText.trim().length >= 15) {
         try {
           const classJson = await this.runtime.generateJson({
             systemPrompt: SYSTEM_PROMPT,
-            userPrompt: `Classify this vehicle document into ONE documentKind: "vehicle_registration" (carte grise / permis de circulation), "insurance_policy" (contrat/police d'assurance), "financing_contract" (leasing, crédit auto, tableau d'amortissement, valeur de rachat), "warranty_certificate" (garantie), or "maintenance_invoice" (facture garage). Return ONLY {"documentKind": "..."}.\n\nDocument:\n${sampleText}`,
-            maxTokens: 64,
+            userPrompt: `Classify this vehicle document into ONE documentKind: "vehicle_registration" (carte grise / permis de circulation), "insurance_policy" (contrat/police d'assurance auto, casco, responsabilité civile), "financing_contract" (leasing, crédit auto, tableau d'amortissement, valeur de rachat), "warranty_certificate" (garantie), or "maintenance_invoice" (facture garage). Return ONLY {"documentKind": "..."}.\n\nDocument:\n${sampleText}`,
+            maxTokens: 48,
           });
           const parsedClass = SlmClassificationSchema.safeParse(
             extractJsonBlock(classJson)
@@ -315,7 +455,8 @@ export class HybridSlmIntelligenceEngine implements DocumentIntelligenceEngine {
           if (
             parsedClass.success &&
             parsedClass.data.documentKind &&
-            parsedClass.data.documentKind !== 'other'
+            parsedClass.data.documentKind !== 'other' &&
+            parsedClass.data.documentKind !== baseline.detectedKind
           ) {
             baseline = await this.rulesEngine.extract({
               ...params,
@@ -359,7 +500,7 @@ export class HybridSlmIntelligenceEngine implements DocumentIntelligenceEngine {
     const rawJson = await this.runtime.generateJson({
       systemPrompt: SYSTEM_PROMPT,
       userPrompt: buildCompactSlmPrompt(baseline.detectedKind, params.ocrResult),
-      maxTokens: 280,
+      maxTokens: 320,
     });
 
     const parsedRaw = extractJsonBlock(rawJson);

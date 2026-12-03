@@ -46,7 +46,7 @@ interface ExtractionReviewModalProps {
   envelope: AnyExtractionEnvelope | null;
   ocrResult?: DocumentOcrResult | null;
   needsOcr: boolean;
-  onChangeKind?: (kind: DocumentKind) => void;
+  onChangeKind?: (kind: DocumentKind) => void | Promise<void>;
   onConfirm: (editedEnvelope: AnyExtractionEnvelope) => void;
   onStoreOnly: () => void;
 }
@@ -87,10 +87,12 @@ export const ExtractionReviewModal: React.FC<ExtractionReviewModalProps> = ({
   const { t } = useTranslation();
   const [draft, setDraft] = useState<AnyExtractionEnvelope | null>(envelope);
   const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
+  const [isReclassifying, setIsReclassifying] = useState(false);
 
   React.useEffect(() => {
     setDraft(envelope ? structuredClone(envelope) : null);
     setCancelConfirmOpen(false);
+    setIsReclassifying(false);
   }, [envelope]);
 
   if (!open || !draft) return null;
@@ -713,8 +715,15 @@ export const ExtractionReviewModal: React.FC<ExtractionReviewModalProps> = ({
             {onChangeKind && (
               <Field label={t('vault.review.documentKindLabel')}>
                 <select
+                  disabled={isReclassifying}
                   value={draft.detectedKind}
-                  onChange={(e) => onChangeKind(e.target.value as DocumentKind)}
+                  onChange={(e) => {
+                    const nextKind = e.target.value as DocumentKind;
+                    setIsReclassifying(true);
+                    void Promise.resolve(onChangeKind(nextKind)).finally(() => {
+                      setIsReclassifying(false);
+                    });
+                  }}
                   className={selectClass}
                 >
                   {REVIEW_KIND_OPTIONS.map((k) => (
@@ -723,6 +732,11 @@ export const ExtractionReviewModal: React.FC<ExtractionReviewModalProps> = ({
                     </option>
                   ))}
                 </select>
+                {isReclassifying && (
+                  <p className="mt-1 text-[11px] text-[#60A5FA]">
+                    {t('vault.review.reclassifying')}
+                  </p>
+                )}
               </Field>
             )}
 

@@ -26,22 +26,22 @@ const COVERAGE_MATCHERS: CoverageMatcher[] = [
   {
     category: 'glass',
     defaultLabel: 'Bris de glace',
-    regex: /bris\s+de\s+glace|pare-?brise|glasbruch|vetri/i,
+    regex: /bris\s+de\s+glace|pare-?brise|glasbruch|vetri|glaces?/i,
   },
   {
     category: 'parking_damage',
     defaultLabel: 'Dommages de parc',
-    regex: /dommages?\s+de\s+parc|dommages?\s+de\s+parking|parkschaden|danni\s+di\s+parcheggio/i,
+    regex: /dommages?\s+de\s+parc|dommages?\s+de\s+parking|dommages?\s+de\s+stationnement|parkschaden|danni\s+di\s+parcheggio|\bparking\b/i,
   },
   {
     category: 'full_casco',
     defaultLabel: 'Casco complète (Collision)',
-    regex: /casco\s+compl[èe]te|tous\s+risques|vollkasko|collision|kollision/i,
+    regex: /casco\s+compl[èe]te|casco\s+collision|tous\s+risques|vollkasko|\bcollision\b|kollision/i,
   },
   {
     category: 'partial_casco',
     defaultLabel: 'Casco partielle',
-    regex: /casco\s+partielle|teilkasko|incendie.*vol|gr[êe]le/i,
+    regex: /casco\s+partielle|teilkasko|incendie.*vol|forces\s+de\s+la\s+nature|gr[êe]le/i,
   },
   {
     category: 'liability',
@@ -51,12 +51,12 @@ const COVERAGE_MATCHERS: CoverageMatcher[] = [
   {
     category: 'gross_negligence',
     defaultLabel: 'Négligence grave',
-    regex: /n[ée]gligence\s+grave|faute\s+grave|grobfahrl[äa]ssigkeit/i,
+    regex: /n[ée]gligence\s+grave|faute\s+grave|renonciation\s+au\s+recours|grobfahrl[äa]ssigkeit/i,
   },
   {
     category: 'roadside',
     defaultLabel: 'Assistance dépannage',
-    regex: /assistance\s+d[ée]pannage|d[ée]pannage|pannenhilfe|roadside/i,
+    regex: /assistance\s+d[ée]pannage|assistance\s*24|d[ée]pannage|pannenhilfe|roadside/i,
   },
   {
     category: 'legal_protection',
@@ -76,12 +76,12 @@ const COVERAGE_MATCHERS: CoverageMatcher[] = [
   {
     category: 'occupants',
     defaultLabel: 'Accidents occupants',
-    regex: /accidents?\s+occupants?|insassen|conducteur/i,
+    regex: /accidents?\s+occupants?|insassen|protection\s+conducteur|accidents?\s+passagers?/i,
   },
   {
     category: 'personal_items',
     defaultLabel: 'Effets personnels',
-    regex: /effets\s+personnels|mitgef[üu]hrte\s+sachen/i,
+    regex: /effets\s+personnels|objets\s+transport[ée]s|mitgef[üu]hrte\s+sachen/i,
   },
   {
     category: 'replacement_car',
@@ -95,12 +95,34 @@ const COVERAGE_MATCHERS: CoverageMatcher[] = [
   },
 ];
 
+const AMOUNT_WITH_CURRENCY_RE =
+  /(?:CHF|EUR|Fr\.?|€)\s*(\d{1,3}(?:['’ ]\d{3})+(?:[.,]\d{1,2})?(?:[–-])?|\d+(?:[.,]\d{1,2})?(?:[–-])?)|(\d{1,3}(?:['’ ]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)\s*(?:CHF|EUR|€)/i;
+
+function extractAmountFromText(text: string, allowBare = false): number | null {
+  const m = text.match(AMOUNT_WITH_CURRENCY_RE);
+  const rawAmt = m?.[1] ?? m?.[2];
+  if (rawAmt) return parseAmount(rawAmt);
+  if (allowBare) {
+    const bare = text.match(
+      /\b(\d{1,3}(?:['’ ]\d{3})+(?:[.,]\d{2})?|\d{2,5}[.,]\d{2})\b/
+    );
+    if (bare?.[1]) return parseAmount(bare[1]);
+  }
+  return null;
+}
+
 function extractDeductibleFromLine(line: string): number | null {
   const m = line.match(
     /(?:franchise|selbstbehalt|deductible)\s*[:.]?\s*(?:CHF|EUR|Fr\.?|€)?\s*(\d[\d'’.,\s]*(?:–|-)?)/i
   );
-  if (!m?.[1]) return null;
-  return parseAmount(m[1]);
+  if (m?.[1]) return parseAmount(m[1]);
+  // Columnar coverage table: e.g. "Casco collision   CHF 1'000" or "Bris de glace   CHF 0"
+  const col = line.match(/(?:CHF|EUR|Fr\.?|€)\s*(\d{1,4}(?:['’]\d{3})?(?:[.,](?:00|50|–|-))?)\b/i);
+  if (col?.[1]) {
+    const amt = parseAmount(col[1]);
+    if (amt !== null && amt <= 5000) return amt;
+  }
+  return null;
 }
 
 function extractLimitPerEvent(line: string): number | null {
@@ -181,28 +203,57 @@ export function parseInsurancePolicy(
   const seenCategories = new Set<CoverageCategory>();
   const exclusionList: string[] = [];
 
-  for (const page of ocr.pages) {
-    const lines = page.rawText.split(/\r?\n/);
+  let fallbackPhone: { phone: string; pageNumber: number; line: string } | null = null;
 
-    for (const rawLine of lines) {
-      const line = rawLine.trim();
-      if (!line) continue;
+  for (const page of ocr.pages) {
+    const lines = page.rawText
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+
+    for (let i = 0; i < lines.length; i += 1) {
+      const line = lines[i] ?? '';
+      const nextLine = lines[i + 1] ?? '';
 
       if (!insurerName.value) {
         const ins = line.match(
-          /(?:assureur|compagnie|versicherer|insurer)\s*[:.]?\s*(.{3,90})/i
+          /(?:assureur|compagnie\s+d['’]assurance|compagnie|versicherer|insurer)\s*[:.]?\s*(.{3,90})/i
         );
         if (ins?.[1]) {
           insurerName = makeField(ins[1].trim(), 0.9, page.pageNumber, line);
+        } else if (
+          page.pageNumber === 1 &&
+          i < 12 &&
+          /(?:\bSA\b|\bAG\b|\bGmbH\b|Assurances?|Versicherung|Insurance)/i.test(line) &&
+          !/contrat\s+d['’]assurance|police\s+d['’]assurance|conditions\s+g[ée]n[ée]rales|preneur\s+d['’]assurance|leasing/i.test(
+            line
+          ) &&
+          line.length >= 4 &&
+          line.length <= 70
+        ) {
+          insurerName = makeField(line, 0.72, page.pageNumber, line);
         }
       }
 
       if (!policyNumber.value) {
         const pol = line.match(
-          /(?:n[°o]\s*(?:de\s*)?police|police\s*n[°o]|policen-?nr\.?|policy\s*(?:no|number))\s*[:.]?\s*([A-Z0-9'’\-/ ]{4,32})/i
+          /(?:n[°o]\s*(?:de\s*)?(?:police|contrat)|num[ée]ro\s+(?:de\s*)?(?:police|contrat)|(?:police|contrat)\s*n[°o]|policen-?nr\.?|vertrags-?nr\.?|policy\s*(?:no|number|#)|contract\s*(?:no|number|#))\s*[:.]?\s*([A-Z0-9'’\-/.]{4,32})/i
         );
-        if (pol?.[1]) {
+        if (pol?.[1] && /\d/.test(pol[1])) {
           policyNumber = makeField(pol[1].trim(), 0.94, page.pageNumber, line);
+        } else if (
+          /^(?:n[°o]\s*(?:de\s*)?(?:police|contrat)|num[ée]ro\s+(?:de\s*)?(?:police|contrat)|policen-?nr\.?|vertrags-?nr\.?|policy\s*(?:no|number)|contract\s*(?:no|number))\s*[:.]?$/i.test(
+            line
+          ) &&
+          /^[A-Z0-9'’\-/.]{4,32}$/i.test(nextLine) &&
+          /\d/.test(nextLine)
+        ) {
+          policyNumber = makeField(
+            nextLine.trim(),
+            0.9,
+            page.pageNumber,
+            `${line} ${nextLine}`
+          );
         }
       }
 
@@ -220,10 +271,10 @@ export function parseInsurancePolicy(
         }
       }
 
-      // Period / start & end dates
+      // Period / start & end dates (supports same-line and next-line values)
       if (!startDate.value || !endDate.value) {
         const rangeMatch = line.match(
-          /(?:du|validit[ée]|p[ée]riode|d[ée]but|von)\s*[:.]?\s*(\d{1,2}[./-]\d{1,2}[./-]\d{4}|\d{4}-\d{2}-\d{2})\s*(?:au|[àa]|bis|-)\s*(\d{1,2}[./-]\d{1,2}[./-]\d{4}|\d{4}-\d{2}-\d{2})/i
+          /(?:du|validit[ée]|valable\s+du|p[ée]riode|d[ée]but|von)\s*[:.]?\s*(\d{1,2}[./-]\d{1,2}[./-]\d{4}|\d{4}-\d{2}-\d{2})\s*(?:au|[àa]|bis|-)\s*(\d{1,2}[./-]\d{1,2}[./-]\d{4}|\d{4}-\d{2}-\d{2})/i
         );
         if (rangeMatch?.[1] && rangeMatch[2]) {
           const s = parseFlexibleDate(rangeMatch[1]);
@@ -235,12 +286,22 @@ export function parseInsurancePolicy(
             endDate = makeField(e, 0.93, page.pageNumber, line);
           }
         } else {
-          if (!startDate.value && /d[ée]but|beginn|start\s*date/i.test(line)) {
-            const s = parseFlexibleDate(line);
+          if (
+            !startDate.value &&
+            /d[ée]but|date\s+d['’]effet|valable\s+d[èe]s|beginn|vertragsbeginn|start\s*date/i.test(
+              line
+            )
+          ) {
+            const s = parseFlexibleDate(line) ?? parseFlexibleDate(nextLine);
             if (s) startDate = makeField(s, 0.88, page.pageNumber, line);
           }
-          if (!endDate.value && /[ée]ch[ée]ance|fin\s+du\s+contrat|ablauf|end\s*date/i.test(line)) {
-            const e = parseFlexibleDate(line);
+          if (
+            !endDate.value &&
+            /[ée]ch[ée]ance|fin\s+du\s+contrat|fin\s+d['’]assurance|renouvellement|ablauf|vertragsende|end\s*date/i.test(
+              line
+            )
+          ) {
+            const e = parseFlexibleDate(line) ?? parseFlexibleDate(nextLine);
             if (e) endDate = makeField(e, 0.88, page.pageNumber, line);
           }
         }
@@ -253,40 +314,33 @@ export function parseInsurancePolicy(
         }
       }
 
-      // Premiums (supports Swiss 1'420.00 and French space-separated 1 420,00)
+      // Premiums (supports Swiss 1'420.00, French space-separated 1 420,00, and next-line table values)
       if (
         !annualPremium.value &&
-        /prime\s+(?:annuelle|totale)|cotisation\s+annuelle|jahrespr[äa]mie|annual\s+premium/i.test(
+        /prime\s+(?:annuelle|totale|globale|nette|d['’]assurance)|cotisation\s+annuelle|co[ûu]t\s+annuel|total\s+annuel|jahrespr[äa]mie|annual\s+premium|\/\s*an\b|par\s+an\b/i.test(
           line
-        )
+        ) &&
+        !/mensuel|par\s+mois|\/\s*mois/i.test(line)
       ) {
-        const m = line.match(
-          /(?:CHF|EUR|Fr\.?|€)\s*(\d{1,3}(?:['’ ]\d{3})+(?:[.,]\d{1,2})?(?:[–-])?|\d+(?:[.,]\d{1,2})?(?:[–-])?)|(\d{1,3}(?:['’ ]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)\s*(?:CHF|EUR|€)/i
-        );
-        const rawAmt = m?.[1] ?? m?.[2];
-        if (rawAmt) {
-          const amt = parseAmount(rawAmt);
-          if (amt !== null) {
-            annualPremium = makeField(amt, 0.92, page.pageNumber, line);
-          }
+        const amt =
+          extractAmountFromText(line, true) ??
+          extractAmountFromText(nextLine, false);
+        if (amt !== null && amt >= 50) {
+          annualPremium = makeField(amt, 0.92, page.pageNumber, line);
         }
       }
 
       if (
         !monthlyPremium.value &&
-        /mensualit[ée]|prime\s+mensuelle|cotisation\s+mensuelle|par\s+mois|monatspr[äa]mie|monthly\s+premium/i.test(
+        /mensualit[ée]|prime\s+mensuelle|cotisation\s+mensuelle|par\s+mois|\/\s*mois|monatspr[äa]mie|monthly\s+premium/i.test(
           line
         )
       ) {
-        const m = line.match(
-          /(?:CHF|EUR|Fr\.?|€)\s*(\d{1,3}(?:['’ ]\d{3})+(?:[.,]\d{1,2})?(?:[–-])?|\d+(?:[.,]\d{1,2})?(?:[–-])?)|(\d{1,3}(?:['’ ]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)\s*(?:CHF|EUR|€)/i
-        );
-        const rawAmt = m?.[1] ?? m?.[2];
-        if (rawAmt) {
-          const amt = parseAmount(rawAmt);
-          if (amt !== null) {
-            monthlyPremium = makeField(amt, 0.9, page.pageNumber, line);
-          }
+        const amt =
+          extractAmountFromText(line, true) ??
+          extractAmountFromText(nextLine, false);
+        if (amt !== null && amt >= 5 && amt < 2500) {
+          monthlyPremium = makeField(amt, 0.9, page.pageNumber, line);
         }
       }
 
@@ -304,11 +358,18 @@ export function parseInsurancePolicy(
 
       // Phones & claims email
       const phones = extractPhones(line);
-      if (phones.length > 0) {
-        if (/[ée]tranger|ausland|abroad/i.test(line) && !emergencyPhoneAbroad.value && phones[0]) {
+      if (phones.length > 0 && phones[0]) {
+        if (/[ée]tranger|ausland|abroad/i.test(line) && !emergencyPhoneAbroad.value) {
           emergencyPhoneAbroad = makeField(phones[0], 0.9, page.pageNumber, line);
-        } else if (/(?:sinistre|urgence|t[ée]l|centrale|d[ée]pannage|schaden|claims|24\/7)/i.test(line) && !emergencyPhoneLocal.value && phones[0]) {
+        } else if (
+          /(?:sinistre|urgence|assistance|t[ée]l|centrale|d[ée]pannage|schaden|claims|hotline|service|contact|24\/7|24h)/i.test(
+            line
+          ) &&
+          !emergencyPhoneLocal.value
+        ) {
           emergencyPhoneLocal = makeField(phones[0], 0.9, page.pageNumber, line);
+        } else if (!fallbackPhone) {
+          fallbackPhone = { phone: phones[0], pageNumber: page.pageNumber, line };
         }
       }
 
@@ -325,7 +386,7 @@ export function parseInsurancePolicy(
         if (seenCategories.has(matcher.category)) continue;
 
         const isExcluded =
-          /\b(?:exclu[es]?|non\s+couvert[es]?|non\s+assur[ée]s?|nicht\s+versichert|excluded)\b/i.test(
+          /\b(?:exclu[es]?|non\s+couvert[es]?|non\s+assur[ée]s?|non\s+inclus[es]?|nicht\s+versichert|excluded)\b/i.test(
             line
           );
 
@@ -386,8 +447,24 @@ export function parseInsurancePolicy(
     }
   }
 
-  // Infer monthly from annual if missing
-  if (!monthlyPremium.value && annualPremium.value !== null) {
+  if (!emergencyPhoneLocal.value && fallbackPhone) {
+    emergencyPhoneLocal = makeField(
+      fallbackPhone.phone,
+      0.72,
+      fallbackPhone.pageNumber,
+      fallbackPhone.line
+    );
+  }
+
+  // Infer annual from monthly or monthly from annual if one is missing
+  if (!annualPremium.value && monthlyPremium.value !== null) {
+    annualPremium = makeField(
+      Math.round(monthlyPremium.value * 12 * 100) / 100,
+      0.74,
+      monthlyPremium.provenance?.pageNumber ?? 1,
+      'Calculated as monthlyPremium * 12'
+    );
+  } else if (!monthlyPremium.value && annualPremium.value !== null) {
     monthlyPremium = makeField(
       Math.round((annualPremium.value / 12) * 100) / 100,
       0.75,

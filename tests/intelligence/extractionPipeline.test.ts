@@ -370,4 +370,47 @@ describe('Stage 1 PDF binary extraction + Stage 2A deterministic parsers', () =>
     expect(payload.model.value).toBe('E-Tourer Pro');
     expect(payload.powerKw.value).toBe(150);
   });
+
+  it('classifies a leased-vehicle direct auto insurance contract as insurance_policy (not leasing) and extracts multi-line fields', async () => {
+    const directInsurerContract = `
+      AlpinDirect Assurances SA
+      Contrat d'assurance auto
+      N° de contrat
+      AD-88442211
+      Preneur d'assurance : Demo Conducteur
+      Début du contrat : 01.02.2026
+      Échéance : 31.01.2027
+      Prime annuelle
+      CHF 1'380.00
+      Paiement mensuel · Résiliation anticipée possible selon CGA
+      Clause véhicule en contrat de leasing : cession de créance en faveur du bailleur.
+      Couvertures incluses :
+      Responsabilité civile   CHF 0
+      Casco partielle   CHF 0
+      Casco collision   CHF 1'000
+      Parking   CHF 0
+      Service sinistres 24h/24 : 0800 555 222
+    `;
+
+    const pipeline = new ExtractionPipeline();
+    const analysis = await pipeline.analyzeOcrResult({
+      documentId: 'doc-ins-leased-car',
+      ocrResult: buildOcrResultFromPages([directInsurerContract]),
+    });
+
+    expect(analysis.envelope.detectedKind).toBe('insurance_policy');
+    const payload = analysis.envelope.payload as InsurancePolicyExtraction;
+    expect(payload.insurerName.value).toBe('AlpinDirect Assurances SA');
+    expect(payload.policyNumber.value).toBe('AD-88442211');
+    expect(payload.startDate.value).toBe('2026-02-01');
+    expect(payload.endDate.value).toBe('2027-01-31');
+    expect(payload.annualPremium.value).toBe(1380);
+    expect(payload.emergencyPhoneLocal.value).toBe('0800 555 222');
+    const collision = payload.coverages.find((c) => c.category === 'full_casco');
+    expect(collision?.isCovered).toBe(true);
+    expect(collision?.deductibleAmount).toBe(1000);
+    expect(payload.coverages.some((c) => c.category === 'parking_damage')).toBe(
+      true
+    );
+  });
 });

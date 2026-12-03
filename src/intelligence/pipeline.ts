@@ -65,8 +65,20 @@ export class ExtractionPipeline {
           needsOcr,
           fallbackUsed: fallbackUsed || (i > 0 && engine === this.fallbackEngine),
         };
-      } catch {
+      } catch (err) {
         // Gracefully degrade to next engine (eventually RulesOnlyIntelligenceEngine)
+        const reason =
+          err instanceof Error && err.name === 'AbortError'
+            ? 'timeout'
+            : err instanceof Error
+              ? err.message
+              : String(err);
+        if (typeof console !== 'undefined' && typeof console.warn === 'function') {
+          console.warn(
+            `[Car360] Local engine "${engine.kind}" failed, falling back:`,
+            reason
+          );
+        }
         fallbackUsed = true;
       }
     }

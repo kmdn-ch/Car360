@@ -87,7 +87,7 @@ const RootRouter: React.FC = () => {
         envelope={pendingReview?.result.envelope ?? null}
         ocrResult={pendingReview?.result.ocrResult ?? null}
         needsOcr={pendingReview?.result.needsOcr ?? false}
-        onChangeKind={(kind) => void changePendingReviewKind(kind)}
+        onChangeKind={(kind) => changePendingReviewKind(kind)}
         onConfirm={confirmPendingExtraction}
         onStoreOnly={dismissPendingExtraction}
       />

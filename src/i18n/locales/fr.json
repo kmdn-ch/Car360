@@ -427,6 +427,7 @@
       "coveragesDetected": "{{count}} couverture(s) détectée(s)",
       "scheduleRowsDetected": "{{count}} ligne(s) d'amortissement extraites",
       "documentKindLabel": "Type de document",
+      "reclassifying": "Ré-analyse en cours pour ce type de document…",
       "rawTextToggle": "Voir le texte extrait (PDF / OCR)",
       "rawTextEmpty": "Aucun texte lisible n'a pu être extrait de ce fichier. Vérifiez la netteté de la photo ou complétez les champs manuellement.",
       "engineSlm": "IA locale (Qwen / GGUF)",

@@ -254,4 +254,38 @@ describe('HybridSlmIntelligenceEngine (constrained JSON + deterministic guardrai
     expect(payload.make.value).toBe('AlpinDemo');
     expect(payload.vin.value).toBe('TEST0000000000101');
   });
+
+  it('recovers truncated local SLM JSON and preserves valid insurance fields even when one array item has non-standard values', async () => {
+    const truncatedAndNoisyRuntime: LocalSlmRuntime = {
+      runtimeId: 'mock-qwen-1.5b',
+      async isReady() {
+        return true;
+      },
+      async generateJson() {
+        // Simulates truncated JSON + synonym coverage category + empty string in exclusions
+        return '{"insurerName":"HelvetiaDemo Direct","policyNumber":"CTR-778899","annualPremium":1420.5,"startDate":"01.03.2026","endDate":"28.02.2027","exclusions":["","Courses"],"additionalCoverages":[{"category":"collision","label":"Casco collision","isCovered":true,"deductibleAmount":1000},{"category":"windshie';
+      },
+    };
+
+    const engine = new HybridSlmIntelligenceEngine(truncatedAndNoisyRuntime);
+    const res = await engine.extract({
+      documentId: 'doc-ins-truncated',
+      hintKind: 'insurance_policy',
+      ocrResult: buildOcrResultFromPages([
+        'Contrat assurance auto HelvetiaDemo Direct — Casco collision',
+      ]),
+    });
+
+    expect(res.engineUsed).toBe('local_slm');
+    const payload = res.payload as InsurancePolicyExtraction;
+    expect(payload.insurerName.value).toBe('HelvetiaDemo Direct');
+    expect(payload.policyNumber.value).toBe('CTR-778899');
+    expect(payload.annualPremium.value).toBe(1420.5);
+    expect(payload.startDate.value).toBe('2026-03-01');
+    expect(payload.endDate.value).toBe('2027-02-28');
+    expect(payload.exclusions.value).toEqual(['Courses']);
+    expect(
+      payload.coverages.some((c) => c.category === 'full_casco')
+    ).toBe(true);
+  });
 });

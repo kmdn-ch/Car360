@@ -366,20 +366,23 @@ export function detectDocumentKind(text: string): DocumentKind {
 
   const patterns: Record<Exclude<DocumentKind, 'other'>, [RegExp, number][]> = {
     vehicle_registration: [
-      [/permis de circulation|fahrzeugausweis|carte grise|certificat d['’]immatriculation|libretto di circolazione/i, 6],
+      [/permis de circulation|fahrzeugausweis|carte grise|certificat d['’]immatriculation|libretto di circolazione/i, 7],
       [/num[ée]ro de ch[âa]ssis|fahrgestellnummer|\b23\b.*ch[âa]ssis|\bD\.1\b|\bP\.3\b/i, 3],
       [/1[èe]re mise en circulation|erste inverkehrsetzung|champ\s*36|genre de v[ée]hicule|r[ée]ception par type/i, 3],
     ],
     insurance_policy: [
-      [/police d['’]assurance|versicherungspolice|polizza assicurativa|insurance policy|attestation d['’]assurance/i, 6],
-      [/responsabilit[ée] civile|casco partielle|casco compl[èe]te|teilkasko|vollkasko|bris de glace|dommages de parc/i, 4],
-      [/franchise|selbstbehalt|prime annuelle|carte verte|\bcga\b|bonus/i, 2],
+      [/police d['’]assurance|contrat d['’]assurance|assurance\s+(?:auto(?:mobile)?|voiture|v[ée]hicules?|casco|rc)|attestation d['’]assurance|certificat d['’]assurance|preneur d['’]assurance|versicherungspolice|versicherungsvertrag|motorfahrzeugversicherung|autoversicherung|polizza\s+(?:di\s+)?assicurazione|insurance\s+(?:policy|contract)|car\s+insurance/i, 8],
+      [/responsabilit[ée]\s+civile|haftpflicht(?:versicherung)?|responsabilit[àa]\s+civile|third[- ]party\s+liability/i, 4],
+      [/casco\s+(?:partielle|compl[èe]te|collision)|teilkasko|vollkasko|tous\s+risques|comprehensive\s+cover/i, 5],
+      [/bris\s+de\s+glace|dommages?\s+de\s+parc(?:king)?|parkschaden|glasbruch|n[ée]gligence\s+grave|faute\s+grave|protection\s+(?:de\s+)?bonus|bonusschutz|protection\s+juridique|assistance\s+(?:d[ée]pannage|24)/i, 3],
+      [/franchise|selbstbehalt|deductible|prime\s+(?:annuelle|mensuelle|totale|nette|d['’]assurance)|cotisation\s+(?:annuelle|d['’]assurance)|jahrespr[äa]mie|sinistre|schadenfall|carte\s+verte|\bcga\b|conditions\s+g[ée]n[ée]rales\s+d['’]assurance|assureur/i, 3],
     ],
     financing_contract: [
-      [/contrat de leasing|leasingvertrag|cr[ée]dit auto|contrat de financement|offre de leasing/i, 6],
-      [/tableau d['’]amortissement|plan d['’]amortissement|plan de remboursement|[ée]ch[ée]ancier|amortisationstabelle|valeur de rachat|d[ée]compte de r[ée]siliation/i, 6],
-      [/\bleasing\b|valeur r[ée]siduelle|restwert|kilom[èe]tres? exc[ée]dentaires?|r[ée]siliation anticip[ée]e/i, 4],
-      [/taux effectif|taux nominal|mensualit[ée]|redevance mensuelle|loyer mensuel|bailleur|capital restant|solde restant|dur[ée]e du (?:contrat|leasing)/i, 3],
+      [/contrat de leasing|leasingvertrag|cr[ée]dit auto|contrat de financement|offre de leasing|autokredit/i, 5],
+      [/tableau d['’]amortissement|plan d['’]amortissement|plan de remboursement|[ée]ch[ée]ancier|amortisationstabelle|valeur de rachat|d[ée]compte de r[ée]siliation/i, 7],
+      [/valeur r[ée]siduelle|restwert|kilom[èe]tres?\s+exc[ée]dentaires?|bailleur|preneur de leasing/i, 4],
+      [/taux effectif|taux nominal|redevance\s+(?:mensuelle|de\s+leasing)|loyer\s+(?:mensuel|de\s+leasing)|capital restant|solde restant|dur[ée]e du leasing/i, 3],
+      [/\bleasing\b/i, 2],
     ],
     warranty_certificate: [
       [/certificat de garantie|extension de garantie|garantie constructeur|warranty certificate/i, 6],
@@ -411,11 +414,22 @@ export function detectDocumentKind(text: string): DocumentKind {
     ).length;
   if (
     scheduleLikeLines >= 4 &&
-    /amortissement|rachat|solde|capital|mensualit|loyer|redevance|leasing|cr[ée]dit|int[ée]r[êe]t|restwert/i.test(
+    /amortissement|rachat|solde|capital|redevance|loyer|leasing|cr[ée]dit|int[ée]r[êe]t|restwert/i.test(
       lower
     )
   ) {
-    scores.financing_contract += 5;
+    scores.financing_contract += 6;
+  }
+
+  // An insurance policy for a leased car often mentions "leasing" / "contrat de leasing" (cession clause).
+  // When strong insurance signals are present without an amortization table or residual value, insurance wins.
+  const hasCoreFinancingMarkers =
+    scheduleLikeLines >= 4 ||
+    /tableau d['’]amortissement|plan d['’]amortissement|valeur de rachat|valeur r[ée]siduelle|restwert|taux effectif/i.test(
+      lower
+    );
+  if (scores.insurance_policy >= 10 && !hasCoreFinancingMarkers) {
+    scores.insurance_policy += 5;
   }
 
   let best: DocumentKind = 'other';

@@ -10,6 +10,7 @@ interface WllamaLike {
       n_batch?: number;
       n_parallel?: number;
       n_threads?: number;
+      n_gpu_layers?: number;
       warmup?: boolean;
     }
   ): Promise<void>;
@@ -26,7 +27,7 @@ interface WllamaLike {
   exit(): Promise<void>;
 }
 
-const LOCAL_SLM_TIMEOUT_MS = 20_000;
+const LOCAL_SLM_TIMEOUT_MS = 45_000;
 
 /**
  * 100% local in-app LLM runtime powered by @wllama/wllama (llama.cpp WebAssembly).
@@ -103,26 +104,46 @@ export class WllamaLocalSlmRuntime implements LocalSlmRuntime {
           : '';
       const wasmUrl = `${origin}/llm/wllama.wasm`;
 
-      const wllama = new Wllama(
-        { default: wasmUrl },
-        {
-          allowOffline: true,
-          suppressNativeLog: true,
-        }
-      );
-
-      const copy = new Uint8Array(bytes.byteLength);
-      copy.set(bytes);
-      const blob = new Blob([copy.buffer], {
+      // Zero-copy Blob avoids doubling RAM (~1.1 GB -> ~2.2 GB) on 1.5B GGUF models
+      const blob = new Blob([bytes as unknown as BlobPart], {
         type: 'application/octet-stream',
       });
 
-      await wllama.loadModel([blob], {
+      const loadOptions = {
         n_ctx: 2048,
         n_batch: 512,
         n_parallel: 1,
         warmup: false,
-      });
+      };
+
+      const initWithParams = async (extra: { n_gpu_layers?: number } = {}) => {
+        const inst = new Wllama(
+          { default: wasmUrl },
+          {
+            allowOffline: true,
+            suppressNativeLog: true,
+          }
+        );
+        try {
+          await inst.loadModel([blob], { ...loadOptions, ...extra });
+          return inst;
+        } catch (err) {
+          await inst.exit().catch(() => undefined);
+          throw err;
+        }
+      };
+
+      let wllama;
+      try {
+        wllama = await initWithParams();
+      } catch (gpuErr) {
+        // Retry purely on multi-thread CPU WASM if WebGPU buffer limits fail on 1.5B models
+        console.warn(
+          '[Car360 AI] Initial wllama load failed, retrying with CPU-only WASM:',
+          gpuErr instanceof Error ? gpuErr.message : String(gpuErr)
+        );
+        wllama = await initWithParams({ n_gpu_layers: 0 });
+      }
 
       this.instance = wllama as unknown as WllamaLike;
       this.loadedModelId = model.id;
