@@ -6,6 +6,7 @@ interface ModalProps {
   open: boolean;
   title: string;
   subtitle?: string;
+  preventBackdropClose?: boolean;
   onClose: () => void;
   children: React.ReactNode;
 }
@@ -17,6 +18,7 @@ export const Modal: React.FC<ModalProps> = ({
   open,
   title,
   subtitle,
+  preventBackdropClose = false,
   onClose,
   children,
 }) => {
@@ -40,7 +42,7 @@ export const Modal: React.FC<ModalProps> = ({
       aria-modal="true"
       aria-label={title}
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (!preventBackdropClose && e.target === e.currentTarget) onClose();
       }}
     >
       <div className="w-full max-w-[430px] max-h-[88dvh] overflow-y-auto rounded-t-[8px] border-t border-x border-white/[0.12] bg-[#0B0F17] text-[#F3F5F8] safe-bottom">

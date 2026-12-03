@@ -86,9 +86,11 @@ export const ExtractionReviewModal: React.FC<ExtractionReviewModalProps> = ({
 }) => {
   const { t } = useTranslation();
   const [draft, setDraft] = useState<AnyExtractionEnvelope | null>(envelope);
+  const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
 
   React.useEffect(() => {
     setDraft(envelope ? structuredClone(envelope) : null);
+    setCancelConfirmOpen(false);
   }, [envelope]);
 
   if (!open || !draft) return null;
@@ -638,82 +640,124 @@ export const ExtractionReviewModal: React.FC<ExtractionReviewModalProps> = ({
         .join('\n\n')
     : '';
 
+  const requestCancel = () => {
+    setCancelConfirmOpen(true);
+  };
+
   return (
     <Modal
       open={open}
       title={t('vault.review.title')}
       subtitle={`${filename} · ${t(`vault.kinds.${draft.detectedKind}`)}`}
-      onClose={onStoreOnly}
+      preventBackdropClose
+      onClose={requestCancel}
     >
       <div className="space-y-4">
-        <div className="flex items-center justify-between text-[11px] text-slate-400">
-          <span>{t('vault.review.engineLabel')}</span>
-          <span
-            className={`rounded-[4px] border px-2 py-0.5 text-[10px] font-medium ${
-              draft.engineUsed === 'local_slm'
-                ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-                : 'border-white/[0.12] bg-[#0E131E] text-slate-300'
-            }`}
-          >
-            {draft.engineUsed === 'local_slm'
-              ? t('vault.review.engineSlm')
-              : t('vault.review.engineRules')}
-          </span>
-        </div>
-
-        {needsOcr && (
-          <div className="flex items-start gap-2 border-l-2 border-amber-400 pl-3 text-xs text-amber-200">
-            <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
-            <span>{t('onboarding.scanLowText')}</span>
+        {cancelConfirmOpen ? (
+          <div className="space-y-4 py-2">
+            <div className="flex items-start gap-2.5 rounded-[6px] border border-amber-500/35 bg-amber-500/10 p-3 text-xs text-amber-100">
+              <AlertTriangle className="h-4 w-4 shrink-0 text-amber-300 mt-0.5" />
+              <div className="space-y-1">
+                <div className="font-semibold">
+                  {t('vault.review.cancelConfirmTitle')}
+                </div>
+                <p className="text-[11px] text-amber-200/80 leading-relaxed">
+                  {t('vault.review.cancelConfirmText')}
+                </p>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => setCancelConfirmOpen(false)}
+                className={secondaryBtnClass}
+              >
+                {t('vault.review.continueReviewBtn')}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setCancelConfirmOpen(false);
+                  onStoreOnly();
+                }}
+                className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-[6px] bg-rose-600 px-4 text-xs font-semibold text-white cursor-pointer"
+              >
+                {t('vault.review.confirmCancelBtn')}
+              </button>
+            </div>
           </div>
+        ) : (
+          <>
+            <div className="flex items-center justify-between text-[11px] text-slate-400">
+              <span>{t('vault.review.engineLabel')}</span>
+              <span
+                className={`rounded-[4px] border px-2 py-0.5 text-[10px] font-medium ${
+                  draft.engineUsed === 'local_slm'
+                    ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                    : 'border-white/[0.12] bg-[#0E131E] text-slate-300'
+                }`}
+              >
+                {draft.engineUsed === 'local_slm'
+                  ? t('vault.review.engineSlm')
+                  : t('vault.review.engineRules')}
+              </span>
+            </div>
+
+            {needsOcr && (
+              <div className="flex items-start gap-2 border-l-2 border-amber-400 pl-3 text-xs text-amber-200">
+                <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+                <span>{t('onboarding.scanLowText')}</span>
+              </div>
+            )}
+
+            {onChangeKind && (
+              <Field label={t('vault.review.documentKindLabel')}>
+                <select
+                  value={draft.detectedKind}
+                  onChange={(e) => onChangeKind(e.target.value as DocumentKind)}
+                  className={selectClass}
+                >
+                  {REVIEW_KIND_OPTIONS.map((k) => (
+                    <option key={k} value={k}>
+                      {t(`vault.kinds.${k}`)}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            )}
+
+            {renderFields()}
+
+            {ocrResult && (
+              <details className="rounded-[4px] border border-white/[0.08] bg-[#0A0E16] px-3 py-2 text-xs">
+                <summary className="cursor-pointer select-none text-[11px] font-medium text-slate-400">
+                  {t('vault.review.rawTextToggle')}
+                </summary>
+                <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-words font-mono text-[10px] leading-relaxed text-slate-300">
+                  {extractedRawText || t('vault.review.rawTextEmpty')}
+                </pre>
+              </details>
+            )}
+
+            <div className="space-y-2 pt-2 border-t border-white/[0.08]">
+              <button
+                type="button"
+                onClick={() => onConfirm(draft)}
+                className={`${primaryBtnClass} w-full`}
+              >
+                <Check className="h-4 w-4" />
+                {t('vault.review.applyBtn')}
+              </button>
+              <button
+                type="button"
+                onClick={requestCancel}
+                className={`${secondaryBtnClass} w-full text-xs`}
+              >
+                {t('vault.review.storeOnlyBtn')}
+              </button>
+            </div>
+          </>
         )}
-
-        {onChangeKind && (
-          <Field label={t('vault.review.documentKindLabel')}>
-            <select
-              value={draft.detectedKind}
-              onChange={(e) => onChangeKind(e.target.value as DocumentKind)}
-              className={selectClass}
-            >
-              {REVIEW_KIND_OPTIONS.map((k) => (
-                <option key={k} value={k}>
-                  {t(`vault.kinds.${k}`)}
-                </option>
-              ))}
-            </select>
-          </Field>
-        )}
-
-        {renderFields()}
-
-        {ocrResult && (
-          <details className="rounded-[4px] border border-white/[0.08] bg-[#0A0E16] px-3 py-2 text-xs">
-            <summary className="cursor-pointer select-none text-[11px] font-medium text-slate-400">
-              {t('vault.review.rawTextToggle')}
-            </summary>
-            <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-words font-mono text-[10px] leading-relaxed text-slate-300">
-              {extractedRawText || t('vault.review.rawTextEmpty')}
-            </pre>
-          </details>
-        )}
-
-        <div className="space-y-2 pt-2 border-t border-white/[0.08]">
-          <button
-            type="button"
-            onClick={() => onConfirm(draft)}
-            className={`${primaryBtnClass} w-full`}
-          >
-            <Check className="h-4 w-4" />
-            {t('vault.review.applyBtn')}
-          </button>
-          <button
-            type="button"
-            onClick={onStoreOnly}
-            className={`${secondaryBtnClass} w-full text-xs`}
-          >
-            {t('vault.review.storeOnlyBtn')}
-          </button>
-        </div>
       </div>
     </Modal>
   );

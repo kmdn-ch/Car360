@@ -15,6 +15,7 @@ import {
 } from '../../src/intelligence';
 import { sha256Hex } from '../../src/storage/crypto';
 import {
+  SYNTHETIC_CH_REGISTRATION_TEXT,
   SYNTHETIC_INSURANCE_POLICY_TEXT,
   SYNTHETIC_LEASING_CONTRACT_TEXT,
 } from '../fixtures/syntheticDocuments';
@@ -226,5 +227,31 @@ describe('HybridSlmIntelligenceEngine (constrained JSON + deterministic guardrai
     expect(regPayload.plateNumber.value).toBe('VD 888999');
     expect(regPayload.vin.value).toBe('WVWZZZ3CZWE654321');
     expect(regPayload.fuelType.value).toBe('ev');
+  });
+
+  it('skips slow local LLM inference via fast-path when deterministic registration extraction is already complete', async () => {
+    let llmCalls = 0;
+    const spyRuntime: LocalSlmRuntime = {
+      runtimeId: 'spy-slm',
+      async isReady() {
+        return true;
+      },
+      async generateJson() {
+        llmCalls += 1;
+        return '{}';
+      },
+    };
+
+    const engine = new HybridSlmIntelligenceEngine(spyRuntime);
+    const res = await engine.extract({
+      documentId: 'doc-fast-reg',
+      ocrResult: buildOcrResultFromPages([SYNTHETIC_CH_REGISTRATION_TEXT]),
+    });
+
+    expect(llmCalls).toBe(0);
+    expect(res.detectedKind).toBe('vehicle_registration');
+    const payload = res.payload as VehicleRegistrationExtraction;
+    expect(payload.make.value).toBe('AlpinDemo');
+    expect(payload.vin.value).toBe('TEST0000000000101');
   });
 });

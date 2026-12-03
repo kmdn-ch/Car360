@@ -390,6 +390,7 @@
     "stageOcr": "OCR local ({{step}})…",
     "stageAi": "Interprétation IA locale…",
     "stageRules": "Extraction des champs…",
+    "analysisLockedHint": "Analyse en cours : restez sur l'onglet Documents jusqu'à la fin.",
     "aiUpgradeBtn": "Passer à 1.5B",
     "empty": "Aucun document dans le coffre-fort pour ce véhicule.",
     "download": "Ouvrir / Télécharger",
@@ -429,7 +430,11 @@
       "rawTextToggle": "Voir le texte extrait (PDF / OCR)",
       "rawTextEmpty": "Aucun texte lisible n'a pu être extrait de ce fichier. Vérifiez la netteté de la photo ou complétez les champs manuellement.",
       "engineSlm": "IA locale (Qwen / GGUF)",
-      "engineRules": "Règles déterministes locales"
+      "engineRules": "Règles déterministes locales",
+      "cancelConfirmTitle": "Êtes-vous sûr de vouloir annuler ?",
+      "cancelConfirmText": "Les informations extraites ne seront pas enregistrées dans vos onglets. Le fichier restera archivé dans Documents.",
+      "continueReviewBtn": "Continuer la vérification",
+      "confirmCancelBtn": "Oui, annuler"
     }
   },
   "settings": {

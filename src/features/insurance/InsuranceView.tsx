@@ -1,7 +1,6 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   CalendarPlus,
-  FileUp,
   Phone,
   Plus,
   Trash2,
@@ -58,11 +57,9 @@ export const InsuranceView: React.FC = () => {
     state,
     activeVehicle,
     updateState,
-    ingestDocumentForActiveVehicle,
     showToast,
   } = useGarage();
 
-  const pdfInputRef = useRef<HTMLInputElement>(null);
   const [policyModalOpen, setPolicyModalOpen] = useState(false);
   const [warrantyModalOpen, setWarrantyModalOpen] = useState(false);
 
@@ -119,15 +116,6 @@ export const InsuranceView: React.FC = () => {
   );
 
   if (!activeVehicle) return null;
-
-  const handlePolicyPdfUpload = async (
-    e: React.ChangeEvent<HTMLInputElement>
-  ) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    await ingestDocumentForActiveVehicle(file, 'insurance_policy');
-  };
 
   const handleAddPolicy = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -227,31 +215,14 @@ export const InsuranceView: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Compact Action Bar */}
-      <div className="grid grid-cols-2 gap-2">
-        <input
-          ref={pdfInputRef}
-          type="file"
-          accept=".pdf,.jpg,.jpeg,.png,.txt,application/pdf,image/jpeg,image/png"
-          onChange={handlePolicyPdfUpload}
-          className="hidden"
-        />
-        <button
-          type="button"
-          onClick={() => pdfInputRef.current?.click()}
-          className={`${secondaryBtnClass} text-xs`}
-        >
-          <FileUp className="h-3.5 w-3.5 text-[#2F6BFF]" />
-          {t('insurance.importPolicyPdf')}
-        </button>
-        <button
-          type="button"
-          onClick={() => setPolicyModalOpen(true)}
-          className={`${primaryBtnClass} text-xs`}
-        >
-          <Plus className="h-3.5 w-3.5" />
-          {t('insurance.addPolicy')}
-        </button>
-      </div>
+      <button
+        type="button"
+        onClick={() => setPolicyModalOpen(true)}
+        className={`${primaryBtnClass} w-full text-xs`}
+      >
+        <Plus className="h-3.5 w-3.5" />
+        {t('insurance.addPolicy')}
+      </button>
 
       {/* Policies */}
       {policies.length === 0 ? (

@@ -225,7 +225,7 @@ export function buildCompactSlmPrompt(
   kind: DocumentKind,
   ocrResult: DocumentOcrResult
 ): string {
-  const truncatedText = selectHighSignalContext(ocrResult, 4500);
+  const truncatedText = selectHighSignalContext(ocrResult, 2200);
 
   switch (kind) {
     case 'insurance_policy':
@@ -328,11 +328,38 @@ export class HybridSlmIntelligenceEngine implements DocumentIntelligenceEngine {
       }
     }
 
+    // Fast-path: skip slow local LLM inference when deterministic extraction already
+    // captured all key fields cleanly for registrations, invoices or warranties.
+    if (baseline.detectedKind === 'vehicle_registration') {
+      const p = baseline.payload as VehicleRegistrationExtraction;
+      if (
+        p.make.value &&
+        p.model.value &&
+        p.plateNumber.value &&
+        p.vin.value &&
+        p.fuelType.value
+      ) {
+        return baseline;
+      }
+    }
+    if (baseline.detectedKind === 'maintenance_invoice') {
+      const p = baseline.payload as MaintenanceInvoiceExtraction;
+      if (p.title.value && p.date.value && p.totalAmount.value !== null) {
+        return baseline;
+      }
+    }
+    if (baseline.detectedKind === 'warranty_certificate') {
+      const p = baseline.payload as WarrantyExtraction;
+      if (p.title.value && p.endDate.value) {
+        return baseline;
+      }
+    }
+
     // Step 2: Run full type-specific structured JSON extraction via local AI
     const rawJson = await this.runtime.generateJson({
       systemPrompt: SYSTEM_PROMPT,
       userPrompt: buildCompactSlmPrompt(baseline.detectedKind, params.ocrResult),
-      maxTokens: 512,
+      maxTokens: 280,
     });
 
     const parsedRaw = extractJsonBlock(rawJson);

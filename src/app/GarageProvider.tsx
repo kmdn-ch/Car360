@@ -68,6 +68,8 @@ export interface GarageContextValue {
   vault: EncryptedDocumentVault;
   toast: string | null;
   showToast: (message: string) => void;
+  isAnalyzingDocument: boolean;
+  analysisStage: string | null;
   pendingReview: PendingReviewState | null;
   ingestDocumentForActiveVehicle: (
     file: File,
@@ -104,12 +106,30 @@ export const GarageProvider: React.FC<{ children: React.ReactNode }> = ({
   const [status, setStatus] = useState<StorageStatus>('loading');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isLocked, setIsLocked] = useState(false);
-  const [activeTab, setActiveTab] = useState<AppTabId>('dashboard');
+  const [activeTab, setActiveTabState] = useState<AppTabId>('dashboard');
+  const [isAnalyzingDocument, setIsAnalyzingDocument] = useState(false);
+  const [analysisStage, setAnalysisStage] = useState<string | null>(null);
+  const isAnalyzingRef = useRef(false);
   const [contractsSubTab, setContractsSubTab] =
     useState<ContractsSubTab>('insurance');
   const [toast, setToast] = useState<string | null>(null);
   const [pendingReview, setPendingReview] =
     useState<PendingReviewState | null>(null);
+
+  const setActiveTab = useCallback((tab: AppTabId) => {
+    if (isAnalyzingRef.current) return;
+    setActiveTabState(tab);
+  }, []);
+
+  useEffect(() => {
+    if (!isAnalyzingDocument && !pendingReview) return;
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [isAnalyzingDocument, pendingReview]);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -210,7 +230,7 @@ export const GarageProvider: React.FC<{ children: React.ReactNode }> = ({
     setState(fresh);
     setIsLocked(false);
     setPendingReview(null);
-    setActiveTab('dashboard');
+    setActiveTabState('dashboard');
   }, [storage, appLock, modelManager]);
 
   const activeVehicle = useMemo(() => {
@@ -235,30 +255,42 @@ export const GarageProvider: React.FC<{ children: React.ReactNode }> = ({
         stateRef.current.vehicles[0]?.id;
       if (!vehicleId) return null;
 
-      const result = await ingestAndAnalyzeFile({
-        file,
-        vehicleId,
-        vault,
-        hintKind,
-        onProgress,
-      });
-
-      await updateState((prev) => ({
-        ...prev,
-        vaultDocuments: [result.meta, ...prev.vaultDocuments],
-      }));
-
-      if (result.envelope) {
-        setPendingReview({
+      isAnalyzingRef.current = true;
+      setIsAnalyzingDocument(true);
+      setAnalysisStage('pdf');
+      try {
+        const result = await ingestAndAnalyzeFile({
+          file,
           vehicleId,
-          filename: file.name,
-          result,
+          vault,
+          hintKind,
+          onProgress: (stage) => {
+            setAnalysisStage(stage);
+            onProgress?.(stage);
+          },
         });
-      } else if (result.errorMessage) {
-        showToast(result.errorMessage);
-      }
 
-      return result;
+        await updateState((prev) => ({
+          ...prev,
+          vaultDocuments: [result.meta, ...prev.vaultDocuments],
+        }));
+
+        if (result.envelope) {
+          setPendingReview({
+            vehicleId,
+            filename: file.name,
+            result,
+          });
+        } else if (result.errorMessage) {
+          showToast(result.errorMessage);
+        }
+
+        return result;
+      } finally {
+        isAnalyzingRef.current = false;
+        setIsAnalyzingDocument(false);
+        setAnalysisStage(null);
+      }
     },
     [vault, updateState, showToast]
   );
@@ -269,32 +301,44 @@ export const GarageProvider: React.FC<{ children: React.ReactNode }> = ({
       hintKind?: DocumentKind,
       onProgress?: (stage: string) => void
     ): Promise<IngestedDocumentResult | null> => {
-      const result = await reanalyzeVaultDocument({
-        meta: doc,
-        vault,
-        hintKind,
-        onProgress,
-      });
-      if (!result) return null;
-
-      await updateState((prev) => ({
-        ...prev,
-        vaultDocuments: prev.vaultDocuments.map((d) =>
-          d.id === doc.id ? result.meta : d
-        ),
-      }));
-
-      if (result.envelope) {
-        setPendingReview({
-          vehicleId: doc.vehicleId,
-          filename: doc.originalFilename,
-          result,
+      isAnalyzingRef.current = true;
+      setIsAnalyzingDocument(true);
+      setAnalysisStage('pdf');
+      try {
+        const result = await reanalyzeVaultDocument({
+          meta: doc,
+          vault,
+          hintKind,
+          onProgress: (stage) => {
+            setAnalysisStage(stage);
+            onProgress?.(stage);
+          },
         });
-      } else if (result.errorMessage) {
-        showToast(result.errorMessage);
-      }
+        if (!result) return null;
 
-      return result;
+        await updateState((prev) => ({
+          ...prev,
+          vaultDocuments: prev.vaultDocuments.map((d) =>
+            d.id === doc.id ? result.meta : d
+          ),
+        }));
+
+        if (result.envelope) {
+          setPendingReview({
+            vehicleId: doc.vehicleId,
+            filename: doc.originalFilename,
+            result,
+          });
+        } else if (result.errorMessage) {
+          showToast(result.errorMessage);
+        }
+
+        return result;
+      } finally {
+        isAnalyzingRef.current = false;
+        setIsAnalyzingDocument(false);
+        setAnalysisStage(null);
+      }
     },
     [vault, updateState, showToast]
   );
@@ -364,6 +408,8 @@ export const GarageProvider: React.FC<{ children: React.ReactNode }> = ({
       vault,
       toast,
       showToast,
+      isAnalyzingDocument,
+      analysisStage,
       pendingReview,
       ingestDocumentForActiveVehicle,
       reanalyzeStoredDocument,
@@ -387,10 +433,13 @@ export const GarageProvider: React.FC<{ children: React.ReactNode }> = ({
       enableAppLock,
       disableAppLock,
       activeTab,
+      setActiveTab,
       contractsSubTab,
       vault,
       toast,
       showToast,
+      isAnalyzingDocument,
+      analysisStage,
       pendingReview,
       ingestDocumentForActiveVehicle,
       reanalyzeStoredDocument,

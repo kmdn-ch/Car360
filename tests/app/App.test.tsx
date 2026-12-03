@@ -122,6 +122,27 @@ describe('Car360 Mobile-Native UI flows (Onboarding -> Garage -> Contracts -> In
         screen.getByRole('button', { name: /Ajouter une police/i })
       ).toBeInTheDocument();
     });
+    // Document import must NOT appear inside Contrats (exclusively in Documents)
+    expect(
+      screen.queryByRole('button', { name: /Importer police/i })
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: /Financement/i }));
+    await waitFor(() => {
+      expect(
+        screen.getByRole('button', { name: /Configurer un financement/i })
+      ).toBeInTheDocument();
+    });
+    expect(
+      screen.queryByRole('button', { name: /Importer contrat/i })
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: /Assurances/i }));
+    await waitFor(() => {
+      expect(
+        screen.getByRole('button', { name: /Ajouter une police/i })
+      ).toBeInTheDocument();
+    });
     fireEvent.click(screen.getByRole('button', { name: /Ajouter une police/i }));
 
     fireEvent.change(screen.getByLabelText(/Assureur/i), {

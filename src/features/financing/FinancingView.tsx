@@ -1,5 +1,5 @@
-import React, { useMemo, useRef, useState } from 'react';
-import { FileUp, Plus, Trash2 } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { Plus, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useGarage } from '../../app/GarageProvider';
 import {
@@ -31,11 +31,9 @@ export const FinancingView: React.FC = () => {
     state,
     activeVehicle,
     updateState,
-    ingestDocumentForActiveVehicle,
     showToast,
   } = useGarage();
 
-  const pdfInputRef = useRef<HTMLInputElement>(null);
   const [modalOpen, setModalOpen] = useState(false);
 
   const [exitMonth, setExitMonth] = useState(36);
@@ -90,13 +88,6 @@ export const FinancingView: React.FC = () => {
 
   if (!activeVehicle) return null;
 
-  const handleUploadPdf = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    await ingestDocumentForActiveVehicle(file, 'financing_contract');
-  };
-
   const handleSaveContract = async (e: React.FormEvent) => {
     e.preventDefault();
     const nowIso = new Date().toISOString();
@@ -148,31 +139,14 @@ export const FinancingView: React.FC = () => {
 
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-2 gap-2">
-        <input
-          ref={pdfInputRef}
-          type="file"
-          accept=".pdf,.jpg,.jpeg,.png,.txt,application/pdf,image/jpeg,image/png"
-          onChange={handleUploadPdf}
-          className="hidden"
-        />
-        <button
-          type="button"
-          onClick={() => pdfInputRef.current?.click()}
-          className={`${secondaryBtnClass} text-xs`}
-        >
-          <FileUp className="h-3.5 w-3.5 text-[#2F6BFF]" />
-          {t('financing.importContractPdf')}
-        </button>
-        <button
-          type="button"
-          onClick={() => setModalOpen(true)}
-          className={`${primaryBtnClass} text-xs`}
-        >
-          <Plus className="h-3.5 w-3.5" />
-          {t('financing.addContract')}
-        </button>
-      </div>
+      <button
+        type="button"
+        onClick={() => setModalOpen(true)}
+        className={`${primaryBtnClass} w-full text-xs`}
+      >
+        <Plus className="h-3.5 w-3.5" />
+        {t('financing.addContract')}
+      </button>
 
       {!contract ? (
         <p className="py-8 text-center text-xs text-slate-500 border-y border-white/[0.08]">

@@ -33,6 +33,8 @@ export const DocumentsVaultView: React.FC = () => {
     activeVehicle,
     vault,
     modelManager,
+    isAnalyzingDocument,
+    analysisStage: globalAnalysisStage,
     setActiveTab,
     updateState,
     ingestDocumentForActiveVehicle,
@@ -42,9 +44,9 @@ export const DocumentsVaultView: React.FC = () => {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [filter, setFilter] = useState<'all' | DocumentKind>('all');
-  const [analyzing, setAnalyzing] = useState(false);
-  const [analysisStage, setAnalysisStage] = useState<string | null>(null);
   const [reanalyzingId, setReanalyzingId] = useState<string | null>(null);
+  const analyzing = isAnalyzingDocument;
+  const analysisStage = globalAnalysisStage;
   const [installedModel, setInstalledModel] =
     useState<InstalledModelRecord | null>(null);
   const [downloadProgress, setDownloadProgress] =
@@ -86,14 +88,7 @@ export const DocumentsVaultView: React.FC = () => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    setAnalyzing(true);
-    setAnalysisStage('pdf');
-    try {
-      await ingestDocumentForActiveVehicle(file, undefined, setAnalysisStage);
-    } finally {
-      setAnalyzing(false);
-      setAnalysisStage(null);
-    }
+    await ingestDocumentForActiveVehicle(file);
   };
 
   const handleDownload = async (doc: VaultDocumentMeta) => {
@@ -168,8 +163,9 @@ export const DocumentsVaultView: React.FC = () => {
           {installedModel.id === 'qwen-2.5-0.5b-q4' && (
             <button
               type="button"
+              disabled={analyzing}
               onClick={() => setActiveTab('settings')}
-              className="shrink-0 rounded-[4px] border border-emerald-500/35 px-2 py-0.5 text-[10px] font-medium text-emerald-200 hover:bg-emerald-500/15 cursor-pointer"
+              className="shrink-0 rounded-[4px] border border-emerald-500/35 px-2 py-0.5 text-[10px] font-medium text-emerald-200 hover:bg-emerald-500/15 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
             >
               {t('vault.aiUpgradeBtn')}
             </button>
@@ -216,6 +212,7 @@ export const DocumentsVaultView: React.FC = () => {
           ) : (
             <button
               type="button"
+              disabled={analyzing}
               onClick={() => void handleInstallFastLocalAi()}
               className={`${secondaryBtnClass} w-full text-xs`}
             >
@@ -246,6 +243,15 @@ export const DocumentsVaultView: React.FC = () => {
         <FileUp className="h-4 w-4" />
         {analyzing ? formatStageLabel(analysisStage) : t('vault.uploadCta')}
       </button>
+
+      {analyzing && (
+        <div
+          role="status"
+          className="rounded-[4px] border border-[#2F6BFF]/35 bg-[#2F6BFF]/10 px-3 py-2 text-[11px] text-blue-200"
+        >
+          {t('vault.analysisLockedHint')}
+        </div>
+      )}
 
       {/* Filter Row */}
       <div className="flex flex-wrap gap-1.5">
@@ -303,10 +309,10 @@ export const DocumentsVaultView: React.FC = () => {
               <div className="flex items-center gap-1 shrink-0">
                 <button
                   type="button"
-                  disabled={reanalyzingId === doc.id}
+                  disabled={analyzing || reanalyzingId === doc.id}
                   onClick={() => void handleReanalyze(doc)}
                   aria-label={t('vault.reanalyze')}
-                  className="rounded-[4px] border border-white/[0.1] p-1.5 text-slate-300 hover:text-white disabled:opacity-50 cursor-pointer"
+                  className="rounded-[4px] border border-white/[0.1] p-1.5 text-slate-300 hover:text-white disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                 >
                   <RefreshCw
                     className={`h-3.5 w-3.5 ${
@@ -324,9 +330,10 @@ export const DocumentsVaultView: React.FC = () => {
                 </button>
                 <button
                   type="button"
+                  disabled={analyzing}
                   onClick={() => handleDelete(doc)}
                   aria-label={t('common.delete')}
-                  className="rounded-[4px] p-1.5 text-slate-500 hover:text-rose-400 cursor-pointer"
+                  className="rounded-[4px] p-1.5 text-slate-500 hover:text-rose-400 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>

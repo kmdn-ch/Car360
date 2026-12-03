@@ -63,8 +63,8 @@ async function preprocessImageBlobForOcr(
 
   try {
     const bitmap = await createImageBitmap(blob);
-    const maxDim = 2400;
-    const minTargetDim = 1400;
+    const maxDim = 1800;
+    const minTargetDim = 1200;
     const longest = Math.max(bitmap.width, bitmap.height);
     let scale = 1;
     if (longest > maxDim) {

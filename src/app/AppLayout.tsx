@@ -41,6 +41,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({
     activeVehicle,
     activeTab,
     setActiveTab,
+    isAnalyzingDocument,
     updateState,
     toast,
   } = useGarage();
@@ -73,6 +74,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({
               ) : state.vehicles.length > 1 ? (
                 <select
                   aria-label={t('app.vehicleSelector')}
+                  disabled={isAnalyzingDocument}
                   value={activeVehicle?.id ?? ''}
                   onChange={(e) =>
                     updateState((prev) => ({
@@ -83,7 +85,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({
                       },
                     }))
                   }
-                  className="max-w-[230px] truncate rounded-[4px] border border-white/[0.1] bg-[#0E131E] px-2.5 py-1 font-display text-sm font-semibold text-white"
+                  className="max-w-[230px] truncate rounded-[4px] border border-white/[0.1] bg-[#0E131E] px-2.5 py-1 font-display text-sm font-semibold text-white disabled:opacity-40"
                 >
                   {state.vehicles.map((v) => (
                     <option key={v.id} value={v.id}>
@@ -113,18 +115,20 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({
                 {activeVehicle && (
                   <button
                     type="button"
+                    disabled={isAnalyzingDocument}
                     onClick={() => setEditVehicleOpen(true)}
                     aria-label={t('vehicle.editBtn')}
-                    className="flex h-9 w-9 items-center justify-center rounded-[4px] text-slate-400 hover:bg-white/[0.06] hover:text-white transition-colors cursor-pointer"
+                    className="flex h-9 w-9 items-center justify-center rounded-[4px] text-slate-400 hover:bg-white/[0.06] hover:text-white transition-colors disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
                   >
                     <Pencil className="h-[16px] w-[16px]" />
                   </button>
                 )}
                 <button
                   type="button"
+                  disabled={isAnalyzingDocument}
                   onClick={() => setActiveTab('settings')}
                   aria-label={t('nav.settings')}
-                  className="flex h-9 w-9 items-center justify-center rounded-[4px] text-slate-400 hover:bg-white/[0.06] hover:text-white transition-colors cursor-pointer"
+                  className="flex h-9 w-9 items-center justify-center rounded-[4px] text-slate-400 hover:bg-white/[0.06] hover:text-white transition-colors disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
                 >
                   <Settings className="h-[18px] w-[18px]" />
                 </button>
@@ -145,12 +149,18 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({
             {BOTTOM_TABS.map((item) => {
               const Icon = item.icon;
               const active = activeTab === item.id;
+              const lockedOut = isAnalyzingDocument && !active;
               return (
                 <button
                   key={item.id}
                   type="button"
+                  disabled={lockedOut}
                   onClick={() => setActiveTab(item.id)}
-                  className={`relative flex flex-col items-center justify-center gap-1 text-[10px] font-medium transition-colors cursor-pointer select-none ${
+                  className={`relative flex flex-col items-center justify-center gap-1 text-[10px] font-medium transition-colors select-none ${
+                    lockedOut
+                      ? 'opacity-35 cursor-not-allowed text-slate-600'
+                      : 'cursor-pointer'
+                  } ${
                     active
                       ? item.accent
                         ? 'text-rose-400'

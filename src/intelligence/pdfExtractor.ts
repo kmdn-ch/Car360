@@ -99,7 +99,7 @@ export interface PdfExtractionOutput {
   pageCount: number;
 }
 
-const MAX_OCR_SCANNED_PAGES = 8;
+const MAX_OCR_SCANNED_PAGES = 5;
 
 async function renderPdfPageToPngBytes(
   page: {
@@ -202,7 +202,7 @@ export async function extractTextFromPdfBytes(
           try {
             const pngBytes = await renderPdfPageToPngBytes(
               page as unknown as Parameters<typeof renderPdfPageToPngBytes>[0],
-              2.0
+              1.6
             );
             if (pngBytes) {
               const ocrText = await recognizeSingleImageBytesOffline(

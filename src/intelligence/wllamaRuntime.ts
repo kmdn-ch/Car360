@@ -5,11 +5,18 @@ interface WllamaLike {
   isModelLoaded(): boolean;
   loadModel(
     blobs: Blob[],
-    params?: { n_ctx?: number; n_threads?: number }
+    params?: {
+      n_ctx?: number;
+      n_batch?: number;
+      n_parallel?: number;
+      n_threads?: number;
+      warmup?: boolean;
+    }
   ): Promise<void>;
   createChatCompletion(options: {
     messages: { role: 'system' | 'user' | 'assistant'; content: string }[];
     stream?: false;
+    abortSignal?: AbortSignal;
     temperature?: number;
     max_tokens?: number;
     response_format?: { type: 'json_object' | 'text' };
@@ -18,6 +25,8 @@ interface WllamaLike {
   }>;
   exit(): Promise<void>;
 }
+
+const LOCAL_SLM_TIMEOUT_MS = 20_000;
 
 /**
  * 100% local in-app LLM runtime powered by @wllama/wllama (llama.cpp WebAssembly).
@@ -109,7 +118,10 @@ export class WllamaLocalSlmRuntime implements LocalSlmRuntime {
       });
 
       await wllama.loadModel([blob], {
-        n_ctx: 4096,
+        n_ctx: 2048,
+        n_batch: 512,
+        n_parallel: 1,
+        warmup: false,
       });
 
       this.instance = wllama as unknown as WllamaLike;
@@ -128,17 +140,24 @@ export class WllamaLocalSlmRuntime implements LocalSlmRuntime {
     maxTokens: number;
   }): Promise<string> {
     const wllama = await this.ensureLoaded();
-    const res = await wllama.createChatCompletion({
-      messages: [
-        { role: 'system', content: params.systemPrompt },
-        { role: 'user', content: params.userPrompt },
-      ],
-      stream: false,
-      temperature: 0.05,
-      max_tokens: params.maxTokens,
-      response_format: { type: 'json_object' },
-    });
-    return res.choices[0]?.message?.content ?? '{}';
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), LOCAL_SLM_TIMEOUT_MS);
+    try {
+      const res = await wllama.createChatCompletion({
+        messages: [
+          { role: 'system', content: params.systemPrompt },
+          { role: 'user', content: params.userPrompt },
+        ],
+        stream: false,
+        abortSignal: controller.signal,
+        temperature: 0.05,
+        max_tokens: params.maxTokens,
+        response_format: { type: 'json_object' },
+      });
+      return res.choices[0]?.message?.content ?? '{}';
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   async unload(): Promise<void> {
