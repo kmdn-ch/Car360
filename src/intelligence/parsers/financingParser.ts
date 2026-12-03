@@ -398,9 +398,11 @@ export function parseFinancingContract(
       if (!line) continue;
 
       if (!lenderName.value) {
-        const m = line.match(
-          /(?:bailleur|soci[ée]t[ée]\s+de\s+leasing|donneur\s+de\s+leasing|organisme\s+de\s+(?:cr[ée]dit|financement)|banque|leasinggeber|lender)\s*[:.]?\s*(.{3,90})/i
-        );
+        const m =
+          line.match(
+            /(?:bailleur|soci[ée]t[ée]\s+de\s+leasing|donneur\s+de\s+leasing|organisme\s+de\s+(?:cr[ée]dit|financement)|leasinggeber|lender)\s*[:.]?\s*([A-Za-zÀ-ÿ0-9].{2,88})/i
+          ) ??
+          line.match(/\bbanque\s*:\s*([A-Za-zÀ-ÿ0-9].{2,88})/i);
         if (m?.[1]) {
           lenderName = makeField(m[1].trim(), 0.9, page.pageNumber, line);
         }

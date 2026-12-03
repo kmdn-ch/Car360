@@ -14,10 +14,21 @@ export interface LocalModelSpec {
   languages: ('fr' | 'de' | 'it' | 'en')[];
   license: string;
   /**
+   * Optional opt-in HTTPS download URL (Hugging Face GGUF) used ONLY when the
+   * user explicitly clicks "Télécharger" to install the on-device model once.
+   */
+  downloadUrl?: string;
+  /**
    * Expected SHA-256 digest when verifying a known release binary.
    * For user-sideloaded local model files, digest is recorded at import time.
    */
   expectedSha256?: string;
+}
+
+export interface ModelDownloadProgress {
+  loadedBytes: number;
+  totalBytes: number;
+  percent: number;
 }
 
 export interface InstalledModelRecord {
@@ -47,13 +58,26 @@ export const LOCAL_MODEL_CATALOG: readonly LocalModelSpec[] = [
     license: 'OS Built-in',
   },
   {
-    id: 'qwen-2.5-1.5b-q4',
-    name: 'Qwen 2.5 1.5B Instruct (Q4_K_M)',
+    id: 'qwen-2.5-0.5b-q4',
+    name: 'Qwen 2.5 0.5B Instruct (Q4_K_M · Rapide)',
     quantization: 'Q4_K_M',
     runtime: 'llama_cpp',
-    estimatedSizeMb: 980,
+    estimatedSizeMb: 398,
     languages: ['fr', 'de', 'it', 'en'],
     license: 'Apache-2.0',
+    downloadUrl:
+      'https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf',
+  },
+  {
+    id: 'qwen-2.5-1.5b-q4',
+    name: 'Qwen 2.5 1.5B Instruct (Q4_K_M · Précis)',
+    quantization: 'Q4_K_M',
+    runtime: 'llama_cpp',
+    estimatedSizeMb: 986,
+    languages: ['fr', 'de', 'it', 'en'],
+    license: 'Apache-2.0',
+    downloadUrl:
+      'https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf',
   },
   {
     id: 'gemma-3n-e2b-int4',
@@ -178,6 +202,104 @@ export class LocalModelManager {
     }
 
     return record;
+  }
+
+  /**
+   * Explicitly opted-in one-time download of a quantized GGUF model pack directly
+   * into local IndexedDB storage for 100% offline inference thereafter.
+   */
+  async downloadAndInstallModel(params: {
+    spec: LocalModelSpec;
+    onProgress?: (progress: ModelDownloadProgress) => void;
+    signal?: AbortSignal;
+  }): Promise<InstalledModelRecord> {
+    const { spec, onProgress, signal } = params;
+    if (!spec.downloadUrl) {
+      throw new Error(`No download URL configured for model "${spec.id}".`);
+    }
+
+    const response = await fetch(spec.downloadUrl, { signal });
+    if (!response.ok) {
+      throw new Error(`Download failed (HTTP ${response.status}).`);
+    }
+
+    const headerTotal = Number.parseInt(
+      response.headers.get('content-length') ?? '0',
+      10
+    );
+    const totalBytes =
+      headerTotal > 0 ? headerTotal : spec.estimatedSizeMb * 1024 * 1024;
+
+    let bytes: Uint8Array;
+    if (response.body) {
+      const reader = response.body.getReader();
+      const chunks: Uint8Array[] = [];
+      let loadedBytes = 0;
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value) {
+          chunks.push(value);
+          loadedBytes += value.byteLength;
+          onProgress?.({
+            loadedBytes,
+            totalBytes: Math.max(totalBytes, loadedBytes),
+            percent: Math.min(
+              99,
+              Math.round(
+                (loadedBytes / Math.max(totalBytes, loadedBytes, 1)) * 100
+              )
+            ),
+          });
+        }
+      }
+
+      bytes = new Uint8Array(loadedBytes);
+      let offset = 0;
+      for (const chunk of chunks) {
+        bytes.set(chunk, offset);
+        offset += chunk.byteLength;
+      }
+    } else {
+      bytes = new Uint8Array(await response.arrayBuffer());
+    }
+
+    onProgress?.({
+      loadedBytes: bytes.byteLength,
+      totalBytes: bytes.byteLength,
+      percent: 100,
+    });
+
+    return this.installModelBytes({
+      modelId: spec.id,
+      name: spec.name,
+      bytes,
+      expectedSha256: spec.expectedSha256,
+      source: 'opt_in_download',
+    });
+  }
+
+  /**
+   * Returns the highest-precision installed GGUF (llama_cpp) model record, if any.
+   */
+  async getPrimaryInstalledGgufModel(): Promise<InstalledModelRecord | null> {
+    const installed = await this.listInstalledModels();
+    if (installed.length === 0) return null;
+
+    // Prefer 1.5B over 0.5B when both are installed, otherwise pick any installed llama_cpp model
+    const preferredOrder = ['qwen-2.5-1.5b-q4', 'qwen-2.5-0.5b-q4'];
+    for (const id of preferredOrder) {
+      const match = installed.find((m) => m.id === id);
+      if (match) return match;
+    }
+
+    const llamaIds = new Set(
+      LOCAL_MODEL_CATALOG.filter((s) => s.runtime === 'llama_cpp').map(
+        (s) => s.id
+      )
+    );
+    return installed.find((m) => llamaIds.has(m.id)) ?? installed[0] ?? null;
   }
 
   async getModelBytes(modelId: string): Promise<Uint8Array | null> {

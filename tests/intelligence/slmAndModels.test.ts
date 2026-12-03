@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type {
   FinancingContractExtraction,
   InsurancePolicyExtraction,
+  VehicleRegistrationExtraction,
 } from '../../src/domain/schemas';
 import {
   ExtractionPipeline,
@@ -155,5 +156,75 @@ describe('HybridSlmIntelligenceEngine (constrained JSON + deterministic guardrai
     expect(payload.amortizationSchedule.rows).toHaveLength(5);
     expect(payload.monthlyPayment.value).toBe(680);
     expect(res.warnings).toContain('local_slm_invalid_json_ignored');
+  });
+
+  it('uses local AI to classify ambiguous documents and extract full leasing + registration fields', async () => {
+    let callCount = 0;
+    const smartLocalAi: LocalSlmRuntime = {
+      runtimeId: 'mock-wllama-qwen',
+      async isReady() {
+        return true;
+      },
+      async generateJson({ userPrompt }) {
+        callCount += 1;
+        if (userPrompt.includes('Classify this vehicle document')) {
+          return JSON.stringify({ documentKind: 'financing_contract' });
+        }
+        if (userPrompt.includes('Extract leasing or auto loan fields')) {
+          return JSON.stringify({
+            financingType: 'leasing',
+            lenderName: 'Banque Demo Auto',
+            durationMonths: 36,
+            monthlyPayment: 495.5,
+            residualValue: 16200,
+            annualKmAllowance: 15000,
+            startDate: '2026-04-01',
+            endDate: '2029-04-01',
+            scheduleRows: [
+              { monthIndex: 1, dueDate: '2026-04-01', monthlyPayment: 495.5, remainingBalance: 31000, earlyBuyoutValue: 31900 },
+              { monthIndex: 36, dueDate: '2029-04-01', monthlyPayment: 495.5, remainingBalance: 16200, earlyBuyoutValue: 16200 },
+            ],
+          });
+        }
+        return JSON.stringify({
+          make: 'AlpinDemo',
+          model: 'Cross EV',
+          plateNumber: 'VD 888999',
+          vin: 'WVWZZZ3CZWE654321',
+          fuelType: 'ev',
+          powerKw: 180,
+        });
+      },
+    };
+
+    const engine = new HybridSlmIntelligenceEngine(smartLocalAi);
+    const ambiguousDoc = buildOcrResultFromPages([
+      'Résumé financier banque — 495.50 / mois sur 36 périodes, fin 01.04.2029.',
+    ]);
+    const leaseRes = await engine.extract({
+      documentId: 'doc-ai-lease',
+      ocrResult: ambiguousDoc,
+    });
+
+    expect(callCount).toBeGreaterThanOrEqual(2);
+    expect(leaseRes.detectedKind).toBe('financing_contract');
+    expect(leaseRes.engineUsed).toBe('local_slm');
+    const leasePayload = leaseRes.payload as FinancingContractExtraction;
+    expect(leasePayload.lenderName.value).toBe('Banque Demo Auto');
+    expect(leasePayload.durationMonths.value).toBe(36);
+    expect(leasePayload.monthlyPayment.value).toBe(495.5);
+    expect(leasePayload.residualValue.value).toBe(16200);
+    expect(leasePayload.amortizationSchedule.rows).toHaveLength(2);
+
+    const regRes = await engine.extract({
+      documentId: 'doc-ai-reg',
+      hintKind: 'vehicle_registration',
+      ocrResult: buildOcrResultFromPages(['Scan flou AlpinDemo Cross EV']),
+    });
+    const regPayload = regRes.payload as VehicleRegistrationExtraction;
+    expect(regPayload.make.value).toBe('AlpinDemo');
+    expect(regPayload.plateNumber.value).toBe('VD 888999');
+    expect(regPayload.vin.value).toBe('WVWZZZ3CZWE654321');
+    expect(regPayload.fuelType.value).toBe('ev');
   });
 });

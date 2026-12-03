@@ -3,6 +3,7 @@ import {
   ExtractionPipeline,
   HybridSlmIntelligenceEngine,
   buildOcrResultFromPages,
+  sharedWllamaRuntime,
   type AnyExtractionEnvelope,
   type DocumentOcrResult,
 } from '../../intelligence';
@@ -25,7 +26,8 @@ export interface IngestedDocumentResult {
 const nativeSlmEngine = new HybridSlmIntelligenceEngine(
   new CapacitorLocalSlmRuntime()
 );
-const sharedPipeline = new ExtractionPipeline([nativeSlmEngine]);
+const wllamaSlmEngine = new HybridSlmIntelligenceEngine(sharedWllamaRuntime);
+const sharedPipeline = new ExtractionPipeline([nativeSlmEngine, wllamaSlmEngine]);
 
 async function analyzeBytesInternal(params: {
   documentId: string;

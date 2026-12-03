@@ -30,6 +30,7 @@ private/
 
 # Local AI model weights & binaries (downloaded on-device, never committed)
 public/ocr/
+public/llm/
 models/
 *.gguf
 *.ggml

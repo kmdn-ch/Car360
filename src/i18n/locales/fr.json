@@ -390,6 +390,10 @@
     "download": "Ouvrir / Télécharger",
     "reanalyze": "Ré-analyser",
     "analysisFailed": "Impossible d'analyser ce document automatiquement. Vous pouvez réessayer ou saisir les données manuellement.",
+    "aiReadyBadge": "IA locale active · {{model}}",
+    "aiSetupTitle": "IA locale hors-ligne (Qwen 2.5)",
+    "aiSetupSubtitle": "Téléchargez une seule fois le modèle local (~398 Mo) pour classifier et interpréter automatiquement vos leasings, assurances et cartes grises sans rien envoyer en ligne.",
+    "aiInstallBtn": "Activer l'IA locale (~398 Mo)",
     "status": {
       "pending": "En attente",
       "extracted_pending_review": "À valider",
@@ -418,7 +422,9 @@
       "scheduleRowsDetected": "{{count}} ligne(s) d'amortissement extraites",
       "documentKindLabel": "Type de document",
       "rawTextToggle": "Voir le texte extrait (PDF / OCR)",
-      "rawTextEmpty": "Aucun texte lisible n'a pu être extrait de ce fichier. Vérifiez la netteté de la photo ou complétez les champs manuellement."
+      "rawTextEmpty": "Aucun texte lisible n'a pu être extrait de ce fichier. Vérifiez la netteté de la photo ou complétez les champs manuellement.",
+      "engineSlm": "IA locale (Qwen / GGUF)",
+      "engineRules": "Règles déterministes locales"
     }
   },
   "settings": {
@@ -453,6 +459,10 @@
     "aiInstalled": "Installé · SHA-256 vérifié",
     "aiNotInstalled": "Non installé",
     "aiRemoveBtn": "Supprimer",
+    "aiDownloadBtn": "Télécharger",
+    "aiDownloading": "Téléchargement… {{pct}} %",
+    "aiDownloadError": "Échec du téléchargement du modèle IA local (vérifiez votre connexion ou importez un fichier .gguf).",
+    "aiSideloadShort": "Fichier .gguf",
     "lockTitle": "Verrouillage local",
     "lockActive": "Verrouillage actif (Argon2id)",
     "lockInactive": "Désactivé",

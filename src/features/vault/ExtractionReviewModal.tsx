@@ -646,6 +646,21 @@ export const ExtractionReviewModal: React.FC<ExtractionReviewModalProps> = ({
       onClose={onStoreOnly}
     >
       <div className="space-y-4">
+        <div className="flex items-center justify-between text-[11px] text-slate-400">
+          <span>{t('vault.review.engineLabel')}</span>
+          <span
+            className={`rounded-[4px] border px-2 py-0.5 text-[10px] font-medium ${
+              draft.engineUsed === 'local_slm'
+                ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                : 'border-white/[0.12] bg-[#0E131E] text-slate-300'
+            }`}
+          >
+            {draft.engineUsed === 'local_slm'
+              ? t('vault.review.engineSlm')
+              : t('vault.review.engineRules')}
+          </span>
+        </div>
+
         {needsOcr && (
           <div className="flex items-start gap-2 border-l-2 border-amber-400 pl-3 text-xs text-amber-200">
             <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />

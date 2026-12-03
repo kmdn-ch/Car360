@@ -7,7 +7,10 @@ import { COUNTRY_PROFILES } from '../../domain/presets/countries';
 import type { CountryCode, FuelType, Vehicle } from '../../domain/schemas';
 import {
   LOCAL_MODEL_CATALOG,
+  sharedWllamaRuntime,
   type InstalledModelRecord,
+  type LocalModelSpec,
+  type ModelDownloadProgress,
 } from '../../intelligence';
 import {
   createEncryptedBackup,
@@ -59,7 +62,13 @@ export const SettingsView: React.FC = () => {
     InstalledModelRecord[]
   >([]);
   const [sideloadTargetId, setSideloadTargetId] =
-    useState<string>('qwen-2.5-1.5b-q4');
+    useState<string>('qwen-2.5-0.5b-q4');
+  const [downloadingModelId, setDownloadingModelId] = useState<string | null>(
+    null
+  );
+  const [downloadProgress, setDownloadProgress] =
+    useState<ModelDownloadProgress | null>(null);
+  const [aiError, setAiError] = useState<string | null>(null);
 
   // Add / Edit vehicle modals
   const [addVehOpen, setAddVehOpen] = useState(false);
@@ -153,7 +162,32 @@ export const SettingsView: React.FC = () => {
     showToast(t('settings.aiInstalled'));
   };
 
+  const handleDownloadModel = async (spec: LocalModelSpec) => {
+    setAiError(null);
+    setDownloadingModelId(spec.id);
+    setDownloadProgress({ loadedBytes: 0, totalBytes: 1, percent: 0 });
+    try {
+      await modelManager.downloadAndInstallModel({
+        spec,
+        onProgress: setDownloadProgress,
+      });
+      const list = await modelManager.listInstalledModels();
+      setInstalledModels(list);
+      await updateState((prev) => ({
+        ...prev,
+        settings: { ...prev.settings, aiMode: 'local_slm' },
+      }));
+      showToast(t('settings.aiInstalled'));
+    } catch {
+      setAiError(t('settings.aiDownloadError'));
+    } finally {
+      setDownloadingModelId(null);
+      setDownloadProgress(null);
+    }
+  };
+
   const handleUninstallModel = async (modelId: string) => {
+    await sharedWllamaRuntime.unload();
     await modelManager.uninstallModel(modelId);
     const list = await modelManager.listInstalledModels();
     setInstalledModels(list);
@@ -365,23 +399,52 @@ export const SettingsView: React.FC = () => {
                     >
                       {t('settings.aiRemoveBtn')}
                     </button>
+                  ) : downloadingModelId === spec.id && downloadProgress ? (
+                    <span className="text-[11px] text-[#60A5FA] tabular-nums shrink-0">
+                      {t('settings.aiDownloading', {
+                        pct: downloadProgress.percent,
+                      })}
+                    </span>
                   ) : (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSideloadTargetId(spec.id);
-                        modelFileInputRef.current?.click();
-                      }}
-                      className="rounded-[4px] border border-white/[0.12] px-2.5 py-1 text-[11px] text-slate-200 cursor-pointer shrink-0"
-                    >
-                      {t('common.add')}
-                    </button>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {spec.downloadUrl && (
+                        <button
+                          type="button"
+                          disabled={Boolean(downloadingModelId)}
+                          onClick={() => void handleDownloadModel(spec)}
+                          className="rounded-[4px] bg-[#2F6BFF] px-2.5 py-1 text-[11px] font-medium text-white disabled:opacity-50 cursor-pointer"
+                        >
+                          {t('settings.aiDownloadBtn')}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={Boolean(downloadingModelId)}
+                        onClick={() => {
+                          setSideloadTargetId(spec.id);
+                          modelFileInputRef.current?.click();
+                        }}
+                        className="rounded-[4px] border border-white/[0.12] px-2 py-1 text-[11px] text-slate-200 disabled:opacity-50 cursor-pointer"
+                      >
+                        {t('settings.aiSideloadShort')}
+                      </button>
+                    </div>
                   )}
                 </div>
               );
             }
           )}
         </div>
+
+        {downloadProgress && downloadingModelId && (
+          <div className="h-[3px] w-full bg-white/[0.08]">
+            <div
+              className="h-full bg-[#2F6BFF] transition-all"
+              style={{ width: `${downloadProgress.percent}%` }}
+            />
+          </div>
+        )}
+        {aiError && <p className="text-xs text-rose-400">{aiError}</p>}
 
         <input
           ref={modelFileInputRef}

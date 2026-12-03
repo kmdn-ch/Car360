@@ -1,15 +1,25 @@
 import { z } from 'zod';
 import {
   CoverageCategorySchema,
+  DocumentKindSchema,
+  FinancingContractExtractionSchema,
+  FuelTypeSchema,
   InsurancePolicyExtractionSchema,
+  MaintenanceCategorySchema,
+  MaintenanceInvoiceExtractionSchema,
+  VIN_REGEX,
+  VehicleRegistrationExtractionSchema,
+  WarrantyCategorySchema,
   WarrantyExtractionSchema,
   createExtractionEnvelopeSchema,
   type DocumentKind,
   type FinancingContractExtraction,
   type InsurancePolicyExtraction,
+  type MaintenanceInvoiceExtraction,
+  type VehicleRegistrationExtraction,
   type WarrantyExtraction,
 } from '../domain/schemas';
-import { makeField } from './primitives';
+import { makeField, parseAmount, parseFlexibleDate } from './primitives';
 import { RulesOnlyIntelligenceEngine } from './rulesEngine';
 import type {
   AnyExtractionEnvelope,
@@ -19,8 +29,8 @@ import type {
 
 /**
  * Low-level on-device inference runtime contract.
- * Implemented natively via Capacitor plugins (Android LiteRT / llama.cpp / AICore,
- * iOS Apple Foundation Models / llama.cpp) or local WebGPU worker.
+ * Implemented via WllamaLocalSlmRuntime (in-app llama.cpp WASM) or native Capacitor
+ * plugins (Android LiteRT / AICore, iOS Apple Foundation / llama.cpp).
  * Strictly local-only: never invokes external cloud LLM APIs.
  */
 export interface LocalSlmRuntime {
@@ -33,49 +43,144 @@ export interface LocalSlmRuntime {
   }): Promise<string>;
 }
 
+const optStr = (max = 160) =>
+  z.preprocess(
+    (v) => (typeof v === 'string' && v.trim().length > 0 ? v.trim() : undefined),
+    z.string().max(max).optional()
+  );
+
+const optNum = () =>
+  z.preprocess((v) => {
+    if (typeof v === 'number' && Number.isFinite(v) && v >= 0) return v;
+    if (typeof v === 'string') {
+      const parsed = parseAmount(v);
+      return parsed !== null ? parsed : undefined;
+    }
+    return undefined;
+  }, z.number().min(0).optional());
+
+const optIsoDate = () =>
+  z.preprocess((v) => {
+    if (typeof v !== 'string' || !v.trim()) return undefined;
+    return parseFlexibleDate(v) ?? undefined;
+  }, z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional());
+
+const SlmClassificationSchema = z.object({
+  documentKind: DocumentKindSchema.optional(),
+});
+
 const SlmInsuranceEnrichmentSchema = z.object({
-  insurerName: z.string().min(2).max(120).optional(),
-  policyNumber: z.string().min(2).max(80).optional(),
-  emergencyPhoneLocal: z.string().min(6).max(40).optional(),
-  emergencyPhoneAbroad: z.string().min(6).max(40).optional(),
-  exclusions: z.array(z.string().min(2).max(160)).optional(),
+  insurerName: optStr(120),
+  policyNumber: optStr(80),
+  startDate: optIsoDate(),
+  endDate: optIsoDate(),
+  annualPremium: optNum(),
+  monthlyPremium: optNum(),
+  emergencyPhoneLocal: optStr(40),
+  emergencyPhoneAbroad: optStr(40),
+  exclusions: z
+    .array(z.string().min(2).max(160))
+    .nullish()
+    .transform((v) => v ?? undefined),
   additionalCoverages: z
     .array(
       z.object({
         category: CoverageCategorySchema,
         label: z.string().min(2).max(160),
         isCovered: z.boolean(),
-        deductibleAmount: z.number().min(0).nullable().optional(),
-        limitPerEvent: z.number().min(0).nullable().optional(),
+        deductibleAmount: optNum().nullable().optional(),
+        limitPerEvent: optNum().nullable().optional(),
         bonusProtected: z.boolean().nullable().optional(),
         policeReportRequired: z.boolean().nullable().optional(),
-        quote: z.string().max(200).optional(),
+        quote: optStr(200),
       })
     )
-    .optional(),
+    .nullish()
+    .transform((v) => v ?? undefined),
+});
+
+const SlmScheduleRowSchema = z.object({
+  monthIndex: z.coerce.number().int().min(1).max(240),
+  dueDate: optIsoDate(),
+  monthlyPayment: optNum(),
+  remainingBalance: optNum(),
+  earlyBuyoutValue: optNum(),
 });
 
 const SlmFinancingEnrichmentSchema = z.object({
-  lenderName: z.string().min(2).max(120).optional(),
-  dealerName: z.string().min(2).max(120).optional(),
-  includedOptions: z.array(z.string().min(2).max(160)).optional(),
-  damageNotificationThreshold: z.number().min(0).optional(),
+  financingType: z.enum(['leasing', 'loan']).nullish(),
+  lenderName: optStr(120),
+  contractNumber: optStr(80),
+  dealerName: optStr(120),
+  currency: optStr(8),
+  startDate: optIsoDate(),
+  endDate: optIsoDate(),
+  durationMonths: z.preprocess((v) => {
+    const n = typeof v === 'number' ? v : typeof v === 'string' ? Number.parseInt(v, 10) : NaN;
+    return Number.isFinite(n) && n >= 1 && n <= 240 ? Math.round(n) : undefined;
+  }, z.number().int().min(1).max(240).optional()),
+  netVehiclePrice: optNum(),
+  downPayment: optNum(),
+  monthlyPayment: optNum(),
+  nominalRatePct: optNum(),
+  effectiveRatePct: optNum(),
+  residualValue: optNum(),
+  annualKmAllowance: optNum(),
+  excessKmFee: optNum(),
+  damageNotificationThreshold: optNum(),
+  includedOptions: z
+    .array(z.string().min(2).max(160))
+    .nullish()
+    .transform((v) => v ?? undefined),
+  scheduleRows: z
+    .array(SlmScheduleRowSchema)
+    .nullish()
+    .transform((v) => v ?? undefined),
+});
+
+const SlmRegistrationEnrichmentSchema = z.object({
+  make: optStr(80),
+  model: optStr(120),
+  plateNumber: optStr(32),
+  vin: optStr(32),
+  fuelType: FuelTypeSchema.nullish(),
+  firstRegistrationDate: optIsoDate(),
+  color: optStr(80),
+  powerKw: optNum(),
+  displacementCc: optNum(),
+  registrationSerial: optStr(64),
 });
 
 const SlmWarrantyEnrichmentSchema = z.object({
-  title: z.string().min(2).max(160).optional(),
-  provider: z.string().min(2).max(120).optional(),
-  coverageSummary: z.string().min(4).max(400).optional(),
+  title: optStr(160),
+  provider: optStr(120),
+  category: WarrantyCategorySchema.nullish(),
+  startDate: optIsoDate(),
+  endDate: optIsoDate(),
+  maxKm: optNum(),
+  coverageSummary: optStr(400),
+});
+
+const SlmMaintenanceInvoiceEnrichmentSchema = z.object({
+  providerName: optStr(120),
+  date: optIsoDate(),
+  odometerKm: optNum(),
+  totalAmount: optNum(),
+  category: MaintenanceCategorySchema.nullish(),
+  title: optStr(160),
+  lineItems: z
+    .array(z.string().min(2).max(200))
+    .nullish()
+    .transform((v) => v ?? undefined),
 });
 
 const SYSTEM_PROMPT =
-  'You are a local offline vehicle document parser. Return ONLY a compact valid JSON object matching the requested keys. Never invent values that are absent from the document text.';
+  'You are an offline vehicle document analyst. Read French, German, Italian or English documents carefully and return ONLY one valid JSON object matching the requested schema. Omit unknown keys or set them to null. Never invent values absent from the text.';
 
 export function buildCompactSlmPrompt(
   kind: DocumentKind,
   ocrResult: DocumentOcrResult
 ): string {
-  // Keep prompt compact for 1.5B–3B INT4 smartphone models (~6k chars cap)
   const truncatedText = ocrResult.pages
     .map((p) => `[Page ${p.pageNumber}]\n${p.rawText}`)
     .join('\n\n')
@@ -83,13 +188,16 @@ export function buildCompactSlmPrompt(
 
   switch (kind) {
     case 'insurance_policy':
-      return `Extract semantic insurance fields as JSON with optional keys: insurerName, policyNumber, emergencyPhoneLocal, emergencyPhoneAbroad, exclusions (string[]), additionalCoverages ([{category, label, isCovered, deductibleAmount, limitPerEvent, bonusProtected, policeReportRequired, quote}]).\n\nDocument:\n${truncatedText}`;
+      return `Extract vehicle insurance fields as JSON with keys: insurerName, policyNumber, startDate (YYYY-MM-DD), endDate (YYYY-MM-DD), annualPremium (number), monthlyPremium (number), emergencyPhoneLocal, emergencyPhoneAbroad, exclusions (string[]), additionalCoverages ([{category: one of liability|partial_casco|full_casco|glass|parking_damage|gross_negligence|roadside|legal_protection|tire_rim|key_protection|occupants|personal_items|replacement_car|rental_cdw|other, label, isCovered: boolean, deductibleAmount: number|null, limitPerEvent: number|null, bonusProtected: boolean|null, policeReportRequired: boolean|null, quote}]).\n\nDocument:\n${truncatedText}`;
     case 'financing_contract':
-      return `Extract semantic financing fields as JSON with optional keys: lenderName, dealerName, includedOptions (string[]), damageNotificationThreshold (number). Do NOT modify numeric amortization schedules.\n\nDocument:\n${truncatedText}`;
+      return `Extract leasing or auto loan fields as JSON with keys: financingType ("leasing" or "loan"), lenderName, contractNumber, dealerName, currency ("CHF" or "EUR"), startDate (YYYY-MM-DD), endDate (YYYY-MM-DD), durationMonths (integer), netVehiclePrice (number), downPayment (number), monthlyPayment (number), nominalRatePct (number), effectiveRatePct (number), residualValue (number), annualKmAllowance (integer), excessKmFee (number), damageNotificationThreshold (number), includedOptions (string[]), scheduleRows ([{monthIndex, dueDate, monthlyPayment, remainingBalance, earlyBuyoutValue}] for up to 12 key rows if a table exists).\n\nDocument:\n${truncatedText}`;
+    case 'vehicle_registration':
+      return `Extract vehicle registration (permis de circulation / carte grise) fields as JSON with keys: make, model, plateNumber, vin (17 chars), fuelType (one of petrol|diesel|hybrid|phev|ev|lpg|hydrogen|other), firstRegistrationDate (YYYY-MM-DD), color, powerKw (number), displacementCc (integer), registrationSerial.\n\nDocument:\n${truncatedText}`;
     case 'warranty_certificate':
-      return `Extract warranty fields as JSON with optional keys: title, provider, coverageSummary.\n\nDocument:\n${truncatedText}`;
+      return `Extract warranty fields as JSON with keys: title, provider, category (manufacturer|extended|battery|parts|other), startDate (YYYY-MM-DD), endDate (YYYY-MM-DD), maxKm (integer), coverageSummary.\n\nDocument:\n${truncatedText}`;
+    case 'maintenance_invoice':
     default:
-      return `Return {} as JSON.\n\nDocument:\n${truncatedText}`;
+      return `Extract garage invoice fields as JSON with keys: providerName, date (YYYY-MM-DD), odometerKm (integer), totalAmount (number), category (oil|service|brakes|tires|inspection|repair|accessory|wash_care|other), title, lineItems (string[]).\n\nDocument:\n${truncatedText}`;
   }
 }
 
@@ -108,11 +216,17 @@ export function extractJsonBlock(rawOutput: string): unknown {
   }
 }
 
+function shouldFill<T>(field: { value: T | null; confidence: number }): boolean {
+  return field.value === null || field.confidence < 0.85;
+}
+
 /**
- * Stage 2B Hybrid Local SLM Intelligence Engine (ADR-006):
+ * Stage 2B Hybrid Local SLM Intelligence Engine (ADR-006 & ADR-012):
  * 1. Runs RulesOnlyIntelligenceEngine first for high-precision numbers, VINs, dates & tables.
- * 2. Calls the local INT4 SLM strictly to enrich missing/semantic fields via constrained JSON.
- * 3. Never overwrites high-confidence (>= 0.85) deterministic numeric/ID fields.
+ * 2. When document category is uncertain, uses the local AI to classify the document.
+ * 3. Calls the local quantized SLM (Wllama GGUF / native) with constrained JSON to extract
+ *    all missing or low-confidence fields across all 5 document types.
+ * 4. Never overwrites high-confidence (>= 0.85) deterministic numeric/ID fields or tables.
  */
 export class HybridSlmIntelligenceEngine implements DocumentIntelligenceEngine {
   readonly kind = 'local_slm' as const;
@@ -136,21 +250,48 @@ export class HybridSlmIntelligenceEngine implements DocumentIntelligenceEngine {
     hintKind?: DocumentKind;
     ocrResult: DocumentOcrResult;
   }): Promise<AnyExtractionEnvelope> {
-    const baseline = await this.rulesEngine.extract(params);
+    let baseline = await this.rulesEngine.extract(params);
 
-    // Registration cards & invoices are already handled cleanly by deterministic codes/totals
+    // Step 1: If no hint was provided and deterministic classification was uncertain, ask local AI
     if (
-      baseline.detectedKind === 'vehicle_registration' ||
-      baseline.detectedKind === 'maintenance_invoice' ||
-      baseline.detectedKind === 'other'
+      (!params.hintKind || params.hintKind === 'other') &&
+      baseline.warnings.includes('document_kind_uncertain_fallback_invoice_parser')
     ) {
-      return baseline;
+      const sampleText = params.ocrResult.pages
+        .map((p) => p.rawText)
+        .join('\n')
+        .slice(0, 2500);
+      if (sampleText.trim().length >= 15) {
+        try {
+          const classJson = await this.runtime.generateJson({
+            systemPrompt: SYSTEM_PROMPT,
+            userPrompt: `Classify this vehicle document into ONE documentKind: "vehicle_registration" (carte grise / permis de circulation), "insurance_policy" (contrat/police d'assurance), "financing_contract" (leasing, crédit auto, tableau d'amortissement, valeur de rachat), "warranty_certificate" (garantie), or "maintenance_invoice" (facture garage). Return ONLY {"documentKind": "..."}.\n\nDocument:\n${sampleText}`,
+            maxTokens: 64,
+          });
+          const parsedClass = SlmClassificationSchema.safeParse(
+            extractJsonBlock(classJson)
+          );
+          if (
+            parsedClass.success &&
+            parsedClass.data.documentKind &&
+            parsedClass.data.documentKind !== 'other'
+          ) {
+            baseline = await this.rulesEngine.extract({
+              ...params,
+              hintKind: parsedClass.data.documentKind,
+            });
+          }
+        } catch {
+          // Keep baseline if classification step fails
+        }
+      }
     }
 
+    // Step 2: Run full type-specific structured JSON extraction via local AI
     const rawJson = await this.runtime.generateJson({
       systemPrompt: SYSTEM_PROMPT,
       userPrompt: buildCompactSlmPrompt(baseline.detectedKind, params.ocrResult),
-      maxTokens: 768,
+      maxTokens: 900,
     });
 
     const parsedRaw = extractJsonBlock(rawJson);
@@ -174,35 +315,25 @@ export class HybridSlmIntelligenceEngine implements DocumentIntelligenceEngine {
         baseline.payload as InsurancePolicyExtraction
       );
 
-      if (
-        enrich.insurerName &&
-        (!base.insurerName.value || base.insurerName.confidence < 0.85)
-      ) {
-        base.insurerName = makeField(
-          enrich.insurerName,
-          0.78,
-          1,
-          undefined,
-          'local_slm'
-        );
+      if (enrich.insurerName && shouldFill(base.insurerName)) {
+        base.insurerName = makeField(enrich.insurerName, 0.78, 1, undefined, 'local_slm');
       }
-      if (
-        enrich.policyNumber &&
-        (!base.policyNumber.value || base.policyNumber.confidence < 0.85)
-      ) {
-        base.policyNumber = makeField(
-          enrich.policyNumber,
-          0.78,
-          1,
-          undefined,
-          'local_slm'
-        );
+      if (enrich.policyNumber && shouldFill(base.policyNumber)) {
+        base.policyNumber = makeField(enrich.policyNumber, 0.78, 1, undefined, 'local_slm');
       }
-      if (
-        enrich.emergencyPhoneLocal &&
-        (!base.emergencyPhoneLocal.value ||
-          base.emergencyPhoneLocal.confidence < 0.85)
-      ) {
+      if (enrich.startDate && shouldFill(base.startDate)) {
+        base.startDate = makeField(enrich.startDate, 0.76, 1, undefined, 'local_slm');
+      }
+      if (enrich.endDate && shouldFill(base.endDate)) {
+        base.endDate = makeField(enrich.endDate, 0.76, 1, undefined, 'local_slm');
+      }
+      if (enrich.annualPremium !== undefined && shouldFill(base.annualPremium)) {
+        base.annualPremium = makeField(enrich.annualPremium, 0.76, 1, undefined, 'local_slm');
+      }
+      if (enrich.monthlyPremium !== undefined && shouldFill(base.monthlyPremium)) {
+        base.monthlyPremium = makeField(enrich.monthlyPremium, 0.76, 1, undefined, 'local_slm');
+      }
+      if (enrich.emergencyPhoneLocal && shouldFill(base.emergencyPhoneLocal)) {
         base.emergencyPhoneLocal = makeField(
           enrich.emergencyPhoneLocal,
           0.76,
@@ -211,11 +342,7 @@ export class HybridSlmIntelligenceEngine implements DocumentIntelligenceEngine {
           'local_slm'
         );
       }
-      if (
-        enrich.emergencyPhoneAbroad &&
-        (!base.emergencyPhoneAbroad.value ||
-          base.emergencyPhoneAbroad.confidence < 0.85)
-      ) {
+      if (enrich.emergencyPhoneAbroad && shouldFill(base.emergencyPhoneAbroad)) {
         base.emergencyPhoneAbroad = makeField(
           enrich.emergencyPhoneAbroad,
           0.76,
@@ -273,35 +400,70 @@ export class HybridSlmIntelligenceEngine implements DocumentIntelligenceEngine {
 
     if (baseline.detectedKind === 'financing_contract') {
       const enrichRes = SlmFinancingEnrichmentSchema.safeParse(parsedRaw);
-      if (!enrichRes.success) return baseline;
+      if (!enrichRes.success) {
+        return {
+          ...baseline,
+          warnings: [...baseline.warnings, 'local_slm_schema_mismatch_ignored'],
+        };
+      }
       const enrich = enrichRes.data;
       const base = structuredClone(
         baseline.payload as FinancingContractExtraction
       );
 
-      if (
-        enrich.lenderName &&
-        (!base.lenderName.value || base.lenderName.confidence < 0.85)
-      ) {
-        base.lenderName = makeField(
-          enrich.lenderName,
+      if (enrich.financingType && shouldFill(base.financingType)) {
+        base.financingType = makeField(enrich.financingType, 0.8, 1, undefined, 'local_slm');
+      }
+      if (enrich.lenderName && shouldFill(base.lenderName)) {
+        base.lenderName = makeField(enrich.lenderName, 0.78, 1, undefined, 'local_slm');
+      }
+      if (enrich.contractNumber && shouldFill(base.contractNumber)) {
+        base.contractNumber = makeField(enrich.contractNumber, 0.78, 1, undefined, 'local_slm');
+      }
+      if (enrich.dealerName && shouldFill(base.dealerName)) {
+        base.dealerName = makeField(enrich.dealerName, 0.76, 1, undefined, 'local_slm');
+      }
+      if (enrich.currency && shouldFill(base.currency)) {
+        base.currency = makeField(enrich.currency.toUpperCase(), 0.78, 1, undefined, 'local_slm');
+      }
+      if (enrich.startDate && shouldFill(base.startDate)) {
+        base.startDate = makeField(enrich.startDate, 0.78, 1, undefined, 'local_slm');
+      }
+      if (enrich.endDate && shouldFill(base.endDate)) {
+        base.endDate = makeField(enrich.endDate, 0.78, 1, undefined, 'local_slm');
+      }
+      if (enrich.durationMonths !== undefined && shouldFill(base.durationMonths)) {
+        base.durationMonths = makeField(enrich.durationMonths, 0.78, 1, undefined, 'local_slm');
+      }
+      if (enrich.netVehiclePrice !== undefined && shouldFill(base.netVehiclePrice)) {
+        base.netVehiclePrice = makeField(enrich.netVehiclePrice, 0.76, 1, undefined, 'local_slm');
+      }
+      if (enrich.downPayment !== undefined && shouldFill(base.downPayment)) {
+        base.downPayment = makeField(enrich.downPayment, 0.76, 1, undefined, 'local_slm');
+      }
+      if (enrich.monthlyPayment !== undefined && shouldFill(base.monthlyPayment)) {
+        base.monthlyPayment = makeField(enrich.monthlyPayment, 0.78, 1, undefined, 'local_slm');
+      }
+      if (enrich.nominalRatePct !== undefined && shouldFill(base.nominalRatePct)) {
+        base.nominalRatePct = makeField(enrich.nominalRatePct, 0.76, 1, undefined, 'local_slm');
+      }
+      if (enrich.effectiveRatePct !== undefined && shouldFill(base.effectiveRatePct)) {
+        base.effectiveRatePct = makeField(enrich.effectiveRatePct, 0.76, 1, undefined, 'local_slm');
+      }
+      if (enrich.residualValue !== undefined && shouldFill(base.residualValue)) {
+        base.residualValue = makeField(enrich.residualValue, 0.78, 1, undefined, 'local_slm');
+      }
+      if (enrich.annualKmAllowance !== undefined && shouldFill(base.annualKmAllowance)) {
+        base.annualKmAllowance = makeField(
+          Math.round(enrich.annualKmAllowance),
           0.78,
           1,
           undefined,
           'local_slm'
         );
       }
-      if (
-        enrich.dealerName &&
-        (!base.dealerName.value || base.dealerName.confidence < 0.85)
-      ) {
-        base.dealerName = makeField(
-          enrich.dealerName,
-          0.76,
-          1,
-          undefined,
-          'local_slm'
-        );
+      if (enrich.excessKmFee !== undefined && shouldFill(base.excessKmFee)) {
+        base.excessKmFee = makeField(enrich.excessKmFee, 0.74, 1, undefined, 'local_slm');
       }
       if (
         enrich.damageNotificationThreshold !== undefined &&
@@ -324,12 +486,110 @@ export class HybridSlmIntelligenceEngine implements DocumentIntelligenceEngine {
         );
         base.includedOptions = makeField(merged, 0.76, 1, undefined, 'hybrid');
       }
+      // Fallback schedule rows ONLY when deterministic table parser found < 2 rows
+      if (
+        base.amortizationSchedule.rows.length < 2 &&
+        enrich.scheduleRows &&
+        enrich.scheduleRows.length >= 2
+      ) {
+        base.amortizationSchedule = {
+          rows: enrich.scheduleRows.sort((a, b) => a.monthIndex - b.monthIndex),
+          confidence: 0.74,
+          provenance: {
+            pageNumber: 1,
+            extractor: 'local_slm',
+          },
+        };
+      }
 
-      return {
+      return createExtractionEnvelopeSchema(
+        FinancingContractExtractionSchema
+      ).parse({
         ...baseline,
         engineUsed: 'local_slm',
         payload: base,
-      };
+      });
+    }
+
+    if (baseline.detectedKind === 'vehicle_registration') {
+      const enrichRes = SlmRegistrationEnrichmentSchema.safeParse(parsedRaw);
+      if (!enrichRes.success) return baseline;
+      const enrich = enrichRes.data;
+      const base = structuredClone(
+        baseline.payload as VehicleRegistrationExtraction
+      );
+
+      if (enrich.make && shouldFill(base.make)) {
+        base.make = makeField(enrich.make, 0.78, 1, undefined, 'local_slm');
+      }
+      if (enrich.model && shouldFill(base.model)) {
+        base.model = makeField(enrich.model, 0.78, 1, undefined, 'local_slm');
+      }
+      if (enrich.plateNumber && shouldFill(base.plateNumber)) {
+        base.plateNumber = makeField(
+          enrich.plateNumber.toUpperCase(),
+          0.78,
+          1,
+          undefined,
+          'local_slm'
+        );
+      }
+      if (enrich.vin && shouldFill(base.vin)) {
+        const cleanVin = enrich.vin.toUpperCase().replace(/[\s-]/g, '');
+        if (VIN_REGEX.test(cleanVin)) {
+          base.vin = makeField(cleanVin, 0.8, 1, undefined, 'local_slm');
+        }
+      }
+      if (enrich.fuelType && shouldFill(base.fuelType)) {
+        base.fuelType = makeField(enrich.fuelType, 0.78, 1, undefined, 'local_slm');
+      }
+      if (
+        enrich.firstRegistrationDate &&
+        shouldFill(base.firstRegistrationDate)
+      ) {
+        base.firstRegistrationDate = makeField(
+          enrich.firstRegistrationDate,
+          0.78,
+          1,
+          undefined,
+          'local_slm'
+        );
+      }
+      if (enrich.color && shouldFill(base.color)) {
+        base.color = makeField(enrich.color, 0.76, 1, undefined, 'local_slm');
+      }
+      if (enrich.powerKw !== undefined && shouldFill(base.powerKw)) {
+        base.powerKw = makeField(enrich.powerKw, 0.76, 1, undefined, 'local_slm');
+      }
+      if (
+        enrich.displacementCc !== undefined &&
+        shouldFill(base.displacementCc)
+      ) {
+        base.displacementCc = makeField(
+          Math.round(enrich.displacementCc),
+          0.76,
+          1,
+          undefined,
+          'local_slm'
+        );
+      }
+      if (enrich.registrationSerial && shouldFill(base.registrationSerial)) {
+        base.registrationSerial = makeField(
+          enrich.registrationSerial,
+          0.76,
+          1,
+          undefined,
+          'local_slm'
+        );
+      }
+
+      return createExtractionEnvelopeSchema(
+        VehicleRegistrationExtractionSchema
+      ).parse({
+        ...baseline,
+        engineUsed: 'local_slm',
+        payload: base,
+      });
     }
 
     if (baseline.detectedKind === 'warranty_certificate') {
@@ -338,6 +598,24 @@ export class HybridSlmIntelligenceEngine implements DocumentIntelligenceEngine {
       const enrich = enrichRes.data;
       const base = structuredClone(baseline.payload as WarrantyExtraction);
 
+      if (enrich.title && shouldFill(base.title)) {
+        base.title = makeField(enrich.title, 0.76, 1, undefined, 'local_slm');
+      }
+      if (enrich.provider && shouldFill(base.provider)) {
+        base.provider = makeField(enrich.provider, 0.76, 1, undefined, 'local_slm');
+      }
+      if (enrich.category && shouldFill(base.category)) {
+        base.category = makeField(enrich.category, 0.76, 1, undefined, 'local_slm');
+      }
+      if (enrich.startDate && shouldFill(base.startDate)) {
+        base.startDate = makeField(enrich.startDate, 0.76, 1, undefined, 'local_slm');
+      }
+      if (enrich.endDate && shouldFill(base.endDate)) {
+        base.endDate = makeField(enrich.endDate, 0.76, 1, undefined, 'local_slm');
+      }
+      if (enrich.maxKm !== undefined && shouldFill(base.maxKm)) {
+        base.maxKm = makeField(Math.round(enrich.maxKm), 0.76, 1, undefined, 'local_slm');
+      }
       if (enrich.coverageSummary && !base.coverageSummary.value) {
         base.coverageSummary = makeField(
           enrich.coverageSummary,
@@ -347,17 +625,48 @@ export class HybridSlmIntelligenceEngine implements DocumentIntelligenceEngine {
           'local_slm'
         );
       }
-      if (enrich.provider && !base.provider.value) {
-        base.provider = makeField(
-          enrich.provider,
-          0.76,
-          1,
-          undefined,
-          'local_slm'
-        );
-      }
 
       return createExtractionEnvelopeSchema(WarrantyExtractionSchema).parse({
+        ...baseline,
+        engineUsed: 'local_slm',
+        payload: base,
+      });
+    }
+
+    if (baseline.detectedKind === 'maintenance_invoice') {
+      const enrichRes =
+        SlmMaintenanceInvoiceEnrichmentSchema.safeParse(parsedRaw);
+      if (!enrichRes.success) return baseline;
+      const enrich = enrichRes.data;
+      const base = structuredClone(
+        baseline.payload as MaintenanceInvoiceExtraction
+      );
+
+      if (enrich.providerName && shouldFill(base.providerName)) {
+        base.providerName = makeField(enrich.providerName, 0.76, 1, undefined, 'local_slm');
+      }
+      if (enrich.date && shouldFill(base.date)) {
+        base.date = makeField(enrich.date, 0.76, 1, undefined, 'local_slm');
+      }
+      if (enrich.odometerKm !== undefined && shouldFill(base.odometerKm)) {
+        base.odometerKm = makeField(Math.round(enrich.odometerKm), 0.76, 1, undefined, 'local_slm');
+      }
+      if (enrich.totalAmount !== undefined && shouldFill(base.totalAmount)) {
+        base.totalAmount = makeField(enrich.totalAmount, 0.76, 1, undefined, 'local_slm');
+      }
+      if (enrich.category && shouldFill(base.category)) {
+        base.category = makeField(enrich.category, 0.76, 1, undefined, 'local_slm');
+      }
+      if (enrich.title && shouldFill(base.title)) {
+        base.title = makeField(enrich.title, 0.76, 1, undefined, 'local_slm');
+      }
+      if (enrich.lineItems?.length && !base.lineItems.value?.length) {
+        base.lineItems = makeField(enrich.lineItems, 0.74, 1, undefined, 'local_slm');
+      }
+
+      return createExtractionEnvelopeSchema(
+        MaintenanceInvoiceExtractionSchema
+      ).parse({
         ...baseline,
         engineUsed: 'local_slm',
         payload: base,
