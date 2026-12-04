@@ -46,6 +46,7 @@ export interface RankedCoverageOption {
   policeReportRequired: boolean;
   contactPhone?: string;
   claimsEmail?: string;
+  claimsProcedure?: string;
   reasonKeys: string[];
   score: number;
 }
@@ -350,6 +351,7 @@ export function evaluateIncidentDecision(params: {
         policeReportRequired: Boolean(rule.policeReportRequired),
         contactPhone: phone,
         claimsEmail: policy.claimsEmail,
+        claimsProcedure: policy.claimsProcedure,
         reasonKeys,
         score: specificityScore + bonusScore + deductibleScore + phoneScore,
       });

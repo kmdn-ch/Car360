@@ -20,7 +20,11 @@ import type {
   VehicleRegistrationExtraction,
   WarrantyExtraction,
 } from '../../domain/schemas';
-import type { AnyExtractionEnvelope, DocumentOcrResult } from '../../intelligence';
+import {
+  evaluateTemplateCompletion,
+  type AnyExtractionEnvelope,
+  type DocumentOcrResult,
+} from '../../intelligence';
 import {
   CoverageListEditor,
   type EditableCoverageItem,
@@ -337,6 +341,22 @@ export const ExtractionReviewModal: React.FC<ExtractionReviewModalProps> = ({
                 />
               </Field>
             </div>
+            <Field label={t('insurance.form.claimsProcedure')}>
+              <textarea
+                rows={2}
+                className={`${inputClass} resize-none`}
+                placeholder={t('insurance.form.claimsProcedurePlaceholder')}
+                value={p.claimsProcedure.value ?? ''}
+                onChange={(e) =>
+                  updateIns({
+                    claimsProcedure: {
+                      ...p.claimsProcedure,
+                      value: e.target.value || null,
+                    },
+                  })
+                }
+              />
+            </Field>
             <div className="border-t border-white/[0.08] pt-2.5 space-y-2 text-xs text-slate-400">
               <div className="flex items-center justify-between">
                 <span>
@@ -646,6 +666,23 @@ export const ExtractionReviewModal: React.FC<ExtractionReviewModalProps> = ({
                 }
               />
             </Field>
+            <div className="col-span-2">
+              <Field label={t('vehicle.typeLabel')}>
+                <input
+                  type="text"
+                  className={inputClass}
+                  value={p.vehicleType.value ?? ''}
+                  onChange={(e) =>
+                    updateReg({
+                      vehicleType: {
+                        ...p.vehicleType,
+                        value: e.target.value || null,
+                      },
+                    })
+                  }
+                />
+              </Field>
+            </div>
             <Field label={t('onboarding.plateLabel')}>
               <input
                 type="text"
@@ -711,6 +748,21 @@ export const ExtractionReviewModal: React.FC<ExtractionReviewModalProps> = ({
                 }
               />
             </Field>
+            <Field label={t('vehicle.inspectionDateLabel')}>
+              <input
+                type="date"
+                className={inputClass}
+                value={p.lastInspectionDate.value ?? ''}
+                onChange={(e) =>
+                  updateReg({
+                    lastInspectionDate: {
+                      ...p.lastInspectionDate,
+                      value: e.target.value || null,
+                    },
+                  })
+                }
+              />
+            </Field>
             <Field label={t('vehicle.powerKwLabel')}>
               <input
                 type="number"
@@ -745,6 +797,43 @@ export const ExtractionReviewModal: React.FC<ExtractionReviewModalProps> = ({
                 }
               />
             </Field>
+            <Field label={t('vehicle.grossWeightLabel')}>
+              <input
+                type="number"
+                min={0}
+                className={inputClass}
+                value={p.grossWeightKg.value ?? ''}
+                onChange={(e) =>
+                  updateReg({
+                    grossWeightKg: {
+                      ...p.grossWeightKg,
+                      value: e.target.value
+                        ? Number.parseInt(e.target.value, 10)
+                        : null,
+                    },
+                  })
+                }
+              />
+            </Field>
+            <Field label={t('vehicle.seatsLabel')}>
+              <input
+                type="number"
+                min={1}
+                max={99}
+                className={inputClass}
+                value={p.seatsCount.value ?? ''}
+                onChange={(e) =>
+                  updateReg({
+                    seatsCount: {
+                      ...p.seatsCount,
+                      value: e.target.value
+                        ? Number.parseInt(e.target.value, 10)
+                        : null,
+                    },
+                  })
+                }
+              />
+            </Field>
             <Field label={t('vehicle.colorLabel')}>
               <input
                 type="text"
@@ -760,23 +849,21 @@ export const ExtractionReviewModal: React.FC<ExtractionReviewModalProps> = ({
                 }
               />
             </Field>
-            <div className="col-span-2">
-              <Field label={t('vehicle.registrationSerialLabel')}>
-                <input
-                  type="text"
-                  className={`${inputClass} font-mono`}
-                  value={p.registrationSerial.value ?? ''}
-                  onChange={(e) =>
-                    updateReg({
-                      registrationSerial: {
-                        ...p.registrationSerial,
-                        value: e.target.value || null,
-                      },
-                    })
-                  }
-                />
-              </Field>
-            </div>
+            <Field label={t('vehicle.registrationSerialLabel')}>
+              <input
+                type="text"
+                className={`${inputClass} font-mono`}
+                value={p.registrationSerial.value ?? ''}
+                onChange={(e) =>
+                  updateReg({
+                    registrationSerial: {
+                      ...p.registrationSerial,
+                      value: e.target.value || null,
+                    },
+                  })
+                }
+              />
+            </Field>
           </div>
         );
       }
@@ -799,14 +886,126 @@ export const ExtractionReviewModal: React.FC<ExtractionReviewModalProps> = ({
                 }
               />
             </Field>
-            <Field label={t('insurance.form.endDate')}>
-              <input
-                type="date"
-                className={inputClass}
-                value={p.endDate.value ?? ''}
+            <div className="grid grid-cols-2 gap-2.5">
+              <Field label={t('insurance.form.provider')}>
+                <input
+                  type="text"
+                  className={inputClass}
+                  value={p.provider.value ?? ''}
+                  onChange={(e) =>
+                    updateWar({
+                      provider: { ...p.provider, value: e.target.value || null },
+                    })
+                  }
+                />
+              </Field>
+              <Field label={t('insurance.form.policyNumber')}>
+                <input
+                  type="text"
+                  className={inputClass}
+                  value={p.policyNumber.value ?? ''}
+                  onChange={(e) =>
+                    updateWar({
+                      policyNumber: {
+                        ...p.policyNumber,
+                        value: e.target.value || null,
+                      },
+                    })
+                  }
+                />
+              </Field>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              <Field label={t('insurance.form.startDate')}>
+                <input
+                  type="date"
+                  className={inputClass}
+                  value={p.startDate.value ?? ''}
+                  onChange={(e) =>
+                    updateWar({
+                      startDate: {
+                        ...p.startDate,
+                        value: e.target.value || null,
+                      },
+                    })
+                  }
+                />
+              </Field>
+              <Field label={t('insurance.form.endDate')}>
+                <input
+                  type="date"
+                  className={inputClass}
+                  value={p.endDate.value ?? ''}
+                  onChange={(e) =>
+                    updateWar({
+                      endDate: { ...p.endDate, value: e.target.value || null },
+                    })
+                  }
+                />
+              </Field>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              <Field label={t('insurance.form.claimsPhone')}>
+                <input
+                  type="tel"
+                  className={inputClass}
+                  value={p.claimsPhone.value ?? ''}
+                  onChange={(e) =>
+                    updateWar({
+                      claimsPhone: {
+                        ...p.claimsPhone,
+                        value: e.target.value || null,
+                      },
+                    })
+                  }
+                />
+              </Field>
+              <Field label={t('insurance.form.maxKm')}>
+                <input
+                  type="number"
+                  min={0}
+                  className={inputClass}
+                  value={p.maxKm.value ?? ''}
+                  onChange={(e) =>
+                    updateWar({
+                      maxKm: {
+                        ...p.maxKm,
+                        value: e.target.value
+                          ? Number.parseInt(e.target.value, 10)
+                          : null,
+                      },
+                    })
+                  }
+                />
+              </Field>
+            </div>
+            <Field label={t('insurance.form.coverageSummary')}>
+              <textarea
+                rows={2}
+                className={`${inputClass} resize-none`}
+                value={p.coverageSummary.value ?? ''}
                 onChange={(e) =>
                   updateWar({
-                    endDate: { ...p.endDate, value: e.target.value || null },
+                    coverageSummary: {
+                      ...p.coverageSummary,
+                      value: e.target.value || null,
+                    },
+                  })
+                }
+              />
+            </Field>
+            <Field label={t('insurance.form.claimsProcedure')}>
+              <textarea
+                rows={2}
+                className={`${inputClass} resize-none`}
+                placeholder={t('insurance.form.claimsProcedurePlaceholder')}
+                value={p.claimsProcedure.value ?? ''}
+                onChange={(e) =>
+                  updateWar({
+                    claimsProcedure: {
+                      ...p.claimsProcedure,
+                      value: e.target.value || null,
+                    },
                   })
                 }
               />
@@ -876,6 +1075,8 @@ export const ExtractionReviewModal: React.FC<ExtractionReviewModalProps> = ({
         .filter(Boolean)
         .join('\n\n')
     : '';
+
+  const templateCompletion = evaluateTemplateCompletion(draft, countryCode);
 
   const requestCancel = () => {
     setCancelConfirmOpen(true);
@@ -965,6 +1166,28 @@ export const ExtractionReviewModal: React.FC<ExtractionReviewModalProps> = ({
                   </p>
                 )}
               </Field>
+            )}
+
+            {templateCompletion && (
+              <div className="rounded-[4px] border border-white/[0.08] bg-[#0A0E16] px-3 py-2 space-y-1 text-[11px]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-medium text-slate-200">
+                    {t('vault.templates.completionBadge', {
+                      title: t(templateCompletion.templateTitleKey),
+                      matched: templateCompletion.matchedCount,
+                      total: templateCompletion.totalCount,
+                    })}
+                  </span>
+                </div>
+                {templateCompletion.missingLabelKeys.length > 0 && (
+                  <div className="text-[10px] text-amber-300/90 leading-relaxed">
+                    {t('vault.templates.missingPrefix')} :{' '}
+                    {templateCompletion.missingLabelKeys
+                      .map((k) => t(k))
+                      .join(', ')}
+                  </div>
+                )}
+              </div>
             )}
 
             {renderFields()}

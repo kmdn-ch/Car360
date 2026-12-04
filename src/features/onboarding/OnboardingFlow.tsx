@@ -71,17 +71,21 @@ export const OnboardingFlow: React.FC = () => {
   const [vehicleId] = useState<string>(() => createId('veh'));
   const [make, setMake] = useState('');
   const [model, setModel] = useState('');
+  const [vehicleType, setVehicleType] = useState('');
   const [nickname, setNickname] = useState('');
   const [fuelType, setFuelType] = useState<FuelType>('petrol');
   const [plateNumber, setPlateNumber] = useState('');
   const [vin, setVin] = useState('');
   const [mileage, setMileage] = useState('0');
   const [firstRegDate, setFirstRegDate] = useState('');
+  const [lastInspectionDate, setLastInspectionDate] = useState('');
   const [year, setYear] = useState('');
   const [color, setColor] = useState('');
   const [registrationSerial, setRegistrationSerial] = useState('');
   const [powerKw, setPowerKw] = useState('');
   const [displacementCc, setDisplacementCc] = useState('');
+  const [grossWeightKg, setGrossWeightKg] = useState('');
+  const [seatsCount, setSeatsCount] = useState('');
   const [registrationDocId, setRegistrationDocId] = useState<string | null>(
     null
   );
@@ -158,6 +162,11 @@ export const OnboardingFlow: React.FC = () => {
           setModel(p.model.value);
           filledCount += 1;
         }
+        if (p.vehicleType.value) {
+          setVehicleType(p.vehicleType.value);
+          filledCount += 1;
+          hasTechnicalField = true;
+        }
         if (p.plateNumber.value) {
           setPlateNumber(p.plateNumber.value);
           filledCount += 1;
@@ -179,6 +188,11 @@ export const OnboardingFlow: React.FC = () => {
           filledCount += 1;
           hasTechnicalField = true;
         }
+        if (p.lastInspectionDate.value) {
+          setLastInspectionDate(p.lastInspectionDate.value);
+          filledCount += 1;
+          hasTechnicalField = true;
+        }
         if (p.color.value) {
           setColor(p.color.value);
           filledCount += 1;
@@ -196,6 +210,16 @@ export const OnboardingFlow: React.FC = () => {
         }
         if (p.displacementCc.value !== null) {
           setDisplacementCc(String(p.displacementCc.value));
+          filledCount += 1;
+          hasTechnicalField = true;
+        }
+        if (p.grossWeightKg.value !== null) {
+          setGrossWeightKg(String(p.grossWeightKg.value));
+          filledCount += 1;
+          hasTechnicalField = true;
+        }
+        if (p.seatsCount.value !== null) {
+          setSeatsCount(String(p.seatsCount.value));
           filledCount += 1;
           hasTechnicalField = true;
         }
@@ -241,12 +265,19 @@ export const OnboardingFlow: React.FC = () => {
     const parsedDispCc = displacementCc.trim()
       ? Number.parseInt(displacementCc.trim(), 10)
       : undefined;
+    const parsedGrossWeight = grossWeightKg.trim()
+      ? Number.parseInt(grossWeightKg.trim(), 10)
+      : undefined;
+    const parsedSeats = seatsCount.trim()
+      ? Number.parseInt(seatsCount.trim(), 10)
+      : undefined;
 
     const newVehicle: Vehicle = {
       id: vehicleId,
       nickname: nickname.trim() || undefined,
       make: make.trim(),
       model: model.trim(),
+      vehicleType: vehicleType.trim() || undefined,
       year:
         parsedYear !== undefined &&
         Number.isFinite(parsedYear) &&
@@ -262,6 +293,9 @@ export const OnboardingFlow: React.FC = () => {
       firstRegistrationDate: /^\d{4}-\d{2}-\d{2}$/.test(firstRegDate)
         ? firstRegDate
         : undefined,
+      lastInspectionDate: /^\d{4}-\d{2}-\d{2}$/.test(lastInspectionDate)
+        ? lastInspectionDate
+        : undefined,
       powerKw:
         parsedPowerKw !== undefined &&
         Number.isFinite(parsedPowerKw) &&
@@ -273,6 +307,19 @@ export const OnboardingFlow: React.FC = () => {
         Number.isFinite(parsedDispCc) &&
         parsedDispCc >= 0
           ? parsedDispCc
+          : undefined,
+      grossWeightKg:
+        parsedGrossWeight !== undefined &&
+        Number.isFinite(parsedGrossWeight) &&
+        parsedGrossWeight >= 0
+          ? parsedGrossWeight
+          : undefined,
+      seatsCount:
+        parsedSeats !== undefined &&
+        Number.isFinite(parsedSeats) &&
+        parsedSeats >= 1 &&
+        parsedSeats <= 99
+          ? parsedSeats
           : undefined,
       currentMileageKm: kmNum,
       lastMileageDate: todayIsoDate(),
@@ -615,6 +662,15 @@ export const OnboardingFlow: React.FC = () => {
 
                 {showOptional && (
                   <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-white/[0.07]">
+                    <Field label={t('vehicle.typeLabel')}>
+                      <input
+                        type="text"
+                        maxLength={120}
+                        value={vehicleType}
+                        onChange={(e) => setVehicleType(e.target.value)}
+                        className={inputClass}
+                      />
+                    </Field>
                     <Field label={t('onboarding.fuelLabel')}>
                       <select
                         value={fuelType}
@@ -643,13 +699,11 @@ export const OnboardingFlow: React.FC = () => {
                         className={inputClass}
                       />
                     </Field>
-                    <Field label={t('vehicle.yearLabel')}>
+                    <Field label={t('vehicle.inspectionDateLabel')}>
                       <input
-                        type="number"
-                        min={1900}
-                        max={2100}
-                        value={year}
-                        onChange={(e) => setYear(e.target.value)}
+                        type="date"
+                        value={lastInspectionDate}
+                        onChange={(e) => setLastInspectionDate(e.target.value)}
                         className={inputClass}
                       />
                     </Field>
@@ -659,6 +713,16 @@ export const OnboardingFlow: React.FC = () => {
                         maxLength={80}
                         value={color}
                         onChange={(e) => setColor(e.target.value)}
+                        className={inputClass}
+                      />
+                    </Field>
+                    <Field label={t('vehicle.yearLabel')}>
+                      <input
+                        type="number"
+                        min={1900}
+                        max={2100}
+                        value={year}
+                        onChange={(e) => setYear(e.target.value)}
                         className={inputClass}
                       />
                     </Field>
@@ -675,6 +739,15 @@ export const OnboardingFlow: React.FC = () => {
                         />
                       </Field>
                     </div>
+                    <Field label={t('vehicle.displacementCcLabel')}>
+                      <input
+                        type="number"
+                        min={0}
+                        value={displacementCc}
+                        onChange={(e) => setDisplacementCc(e.target.value)}
+                        className={inputClass}
+                      />
+                    </Field>
                     <Field label={t('vehicle.powerKwLabel')}>
                       <input
                         type="number"
@@ -685,12 +758,22 @@ export const OnboardingFlow: React.FC = () => {
                         className={inputClass}
                       />
                     </Field>
-                    <Field label={t('vehicle.displacementCcLabel')}>
+                    <Field label={t('vehicle.grossWeightLabel')}>
                       <input
                         type="number"
                         min={0}
-                        value={displacementCc}
-                        onChange={(e) => setDisplacementCc(e.target.value)}
+                        value={grossWeightKg}
+                        onChange={(e) => setGrossWeightKg(e.target.value)}
+                        className={inputClass}
+                      />
+                    </Field>
+                    <Field label={t('vehicle.seatsLabel')}>
+                      <input
+                        type="number"
+                        min={1}
+                        max={99}
+                        value={seatsCount}
+                        onChange={(e) => setSeatsCount(e.target.value)}
                         className={inputClass}
                       />
                     </Field>

@@ -73,14 +73,18 @@ export const VehicleEditModal: React.FC<VehicleEditModalProps> = ({
   const [mileageKm, setMileageKm] = useState('0');
 
   const [showTechnical, setShowTechnical] = useState(false);
+  const [vehicleType, setVehicleType] = useState('');
   const [trim, setTrim] = useState('');
   const [year, setYear] = useState('');
   const [color, setColor] = useState('');
   const [firstRegistrationDate, setFirstRegistrationDate] = useState('');
+  const [lastInspectionDate, setLastInspectionDate] = useState('');
   const [vin, setVin] = useState('');
   const [registrationSerial, setRegistrationSerial] = useState('');
   const [powerKw, setPowerKw] = useState('');
   const [displacementCc, setDisplacementCc] = useState('');
+  const [grossWeightKg, setGrossWeightKg] = useState('');
+  const [seatsCount, setSeatsCount] = useState('');
   const [oilSpec, setOilSpec] = useState('');
   const [tirePressureNote, setTirePressureNote] = useState('');
 
@@ -103,15 +107,23 @@ export const VehicleEditModal: React.FC<VehicleEditModalProps> = ({
     setFuelType(vehicle.fuelType);
     setMileageKm(String(vehicle.currentMileageKm));
 
+    setVehicleType(vehicle.vehicleType ?? '');
     setTrim(vehicle.trim ?? '');
     setYear(vehicle.year !== undefined ? String(vehicle.year) : '');
     setColor(vehicle.color ?? '');
     setFirstRegistrationDate(vehicle.firstRegistrationDate ?? '');
+    setLastInspectionDate(vehicle.lastInspectionDate ?? '');
     setVin(vehicle.vin ?? '');
     setRegistrationSerial(vehicle.registrationSerial ?? '');
     setPowerKw(vehicle.powerKw !== undefined ? String(vehicle.powerKw) : '');
     setDisplacementCc(
       vehicle.displacementCc !== undefined ? String(vehicle.displacementCc) : ''
+    );
+    setGrossWeightKg(
+      vehicle.grossWeightKg !== undefined ? String(vehicle.grossWeightKg) : ''
+    );
+    setSeatsCount(
+      vehicle.seatsCount !== undefined ? String(vehicle.seatsCount) : ''
     );
     setOilSpec(vehicle.oilSpec ?? '');
     setTirePressureNote(vehicle.tirePressureNote ?? '');
@@ -146,6 +158,7 @@ export const VehicleEditModal: React.FC<VehicleEditModalProps> = ({
       nickname: nickname.trim() || undefined,
       make: make.trim(),
       model: model.trim(),
+      vehicleType: vehicleType.trim() || undefined,
       trim: trim.trim() || undefined,
       year: parseOptionalInt(year),
       color: color.trim() || undefined,
@@ -154,10 +167,13 @@ export const VehicleEditModal: React.FC<VehicleEditModalProps> = ({
       vin: normalizedVin || undefined,
       registrationSerial: registrationSerial.trim() || undefined,
       firstRegistrationDate: firstRegistrationDate.trim() || undefined,
+      lastInspectionDate: lastInspectionDate.trim() || undefined,
       currentMileageKm: parsedKm,
       lastMileageDate: mileageChanged ? today : vehicle.lastMileageDate,
       powerKw: parseOptionalNumber(powerKw),
       displacementCc: parseOptionalInt(displacementCc),
+      grossWeightKg: parseOptionalInt(grossWeightKg),
+      seatsCount: parseOptionalInt(seatsCount),
       oilSpec: oilSpec.trim() || undefined,
       tirePressureNote: tirePressureNote.trim() || undefined,
       updatedAt: nowIso,
@@ -429,12 +445,33 @@ export const VehicleEditModal: React.FC<VehicleEditModalProps> = ({
           {showTechnical && (
             <div className="mt-2.5 space-y-2.5">
               <div className="grid grid-cols-2 gap-2.5">
+                <Field label={t('vehicle.typeLabel')}>
+                  <input
+                    type="text"
+                    maxLength={120}
+                    value={vehicleType}
+                    onChange={(e) => setVehicleType(e.target.value)}
+                    className={inputClass}
+                  />
+                </Field>
                 <Field label={t('vehicle.trimLabel')}>
                   <input
                     type="text"
                     maxLength={120}
                     value={trim}
                     onChange={(e) => setTrim(e.target.value)}
+                    className={inputClass}
+                  />
+                </Field>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <Field label={t('vehicle.colorLabel')}>
+                  <input
+                    type="text"
+                    maxLength={80}
+                    value={color}
+                    onChange={(e) => setColor(e.target.value)}
                     className={inputClass}
                   />
                 </Field>
@@ -451,20 +488,19 @@ export const VehicleEditModal: React.FC<VehicleEditModalProps> = ({
               </div>
 
               <div className="grid grid-cols-2 gap-2.5">
-                <Field label={t('vehicle.colorLabel')}>
-                  <input
-                    type="text"
-                    maxLength={80}
-                    value={color}
-                    onChange={(e) => setColor(e.target.value)}
-                    className={inputClass}
-                  />
-                </Field>
                 <Field label={t('onboarding.firstRegLabel')}>
                   <input
                     type="date"
                     value={firstRegistrationDate}
                     onChange={(e) => setFirstRegistrationDate(e.target.value)}
+                    className={inputClass}
+                  />
+                </Field>
+                <Field label={t('vehicle.inspectionDateLabel')}>
+                  <input
+                    type="date"
+                    value={lastInspectionDate}
+                    onChange={(e) => setLastInspectionDate(e.target.value)}
                     className={inputClass}
                   />
                 </Field>
@@ -491,6 +527,15 @@ export const VehicleEditModal: React.FC<VehicleEditModalProps> = ({
               </Field>
 
               <div className="grid grid-cols-2 gap-2.5">
+                <Field label={t('vehicle.displacementCcLabel')}>
+                  <input
+                    type="number"
+                    min={0}
+                    value={displacementCc}
+                    onChange={(e) => setDisplacementCc(e.target.value)}
+                    className={inputClass}
+                  />
+                </Field>
                 <Field label={t('vehicle.powerKwLabel')}>
                   <input
                     type="number"
@@ -501,12 +546,25 @@ export const VehicleEditModal: React.FC<VehicleEditModalProps> = ({
                     className={inputClass}
                   />
                 </Field>
-                <Field label={t('vehicle.displacementCcLabel')}>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <Field label={t('vehicle.grossWeightLabel')}>
                   <input
                     type="number"
                     min={0}
-                    value={displacementCc}
-                    onChange={(e) => setDisplacementCc(e.target.value)}
+                    value={grossWeightKg}
+                    onChange={(e) => setGrossWeightKg(e.target.value)}
+                    className={inputClass}
+                  />
+                </Field>
+                <Field label={t('vehicle.seatsLabel')}>
+                  <input
+                    type="number"
+                    min={1}
+                    max={99}
+                    value={seatsCount}
+                    onChange={(e) => setSeatsCount(e.target.value)}
                     className={inputClass}
                   />
                 </Field>

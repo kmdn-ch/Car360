@@ -12,6 +12,7 @@ import type {
   PaymentInterval,
   PolicyRole,
 } from '../../domain/schemas';
+import { extractClaimsProcedureFromPages } from '../documentTemplates';
 import {
   detectCurrency,
   emptyField,
@@ -803,6 +804,8 @@ export function parseInsurancePolicy(
       ? makeField(exclusionList, 0.85, 1)
       : emptyField<string[]>();
 
+  const claimsProcedure = extractClaimsProcedureFromPages(ocr);
+
   return {
     insurerName,
     policyNumber,
@@ -818,6 +821,7 @@ export function parseInsurancePolicy(
     emergencyPhoneLocal,
     emergencyPhoneAbroad,
     claimsEmail,
+    claimsProcedure,
     cgaVersion,
     coverages,
     exclusions,

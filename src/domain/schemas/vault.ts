@@ -55,14 +55,18 @@ export type VaultDocumentMeta = z.infer<typeof VaultDocumentMetaSchema>;
 export const VehicleRegistrationExtractionSchema = z.object({
   make: createExtractedFieldSchema(z.string()),
   model: createExtractedFieldSchema(z.string()),
+  vehicleType: createExtractedFieldSchema(z.string()),
   vin: createExtractedFieldSchema(z.string()),
   plateNumber: createExtractedFieldSchema(z.string()),
   firstRegistrationDate: createExtractedFieldSchema(IsoDateSchema),
+  lastInspectionDate: createExtractedFieldSchema(IsoDateSchema),
   registrationSerial: createExtractedFieldSchema(z.string()),
   color: createExtractedFieldSchema(z.string()),
   fuelType: createExtractedFieldSchema(FuelTypeSchema),
   powerKw: createExtractedFieldSchema(z.number()),
   displacementCc: createExtractedFieldSchema(z.number().int()),
+  grossWeightKg: createExtractedFieldSchema(z.number().int()),
+  seatsCount: createExtractedFieldSchema(z.number().int()),
 });
 export type VehicleRegistrationExtraction = z.infer<
   typeof VehicleRegistrationExtractionSchema
@@ -97,6 +101,7 @@ export const InsurancePolicyExtractionSchema = z.object({
   emergencyPhoneLocal: createExtractedFieldSchema(z.string()),
   emergencyPhoneAbroad: createExtractedFieldSchema(z.string()),
   claimsEmail: createExtractedFieldSchema(z.string()),
+  claimsProcedure: createExtractedFieldSchema(z.string()),
   cgaVersion: createExtractedFieldSchema(z.string()),
   coverages: z.array(ExtractedCoverageRuleSchema),
   exclusions: createExtractedFieldSchema(z.array(z.string())),
@@ -153,11 +158,15 @@ export type FinancingContractExtraction = z.infer<
 export const WarrantyExtractionSchema = z.object({
   title: createExtractedFieldSchema(z.string()),
   provider: createExtractedFieldSchema(z.string()),
+  policyNumber: createExtractedFieldSchema(z.string()),
   category: createExtractedFieldSchema(WarrantyCategorySchema),
   startDate: createExtractedFieldSchema(IsoDateSchema),
   endDate: createExtractedFieldSchema(IsoDateSchema),
   maxKm: createExtractedFieldSchema(z.number().int()),
   coverageSummary: createExtractedFieldSchema(z.string()),
+  claimsPhone: createExtractedFieldSchema(z.string()),
+  claimsEmail: createExtractedFieldSchema(z.string()),
+  claimsProcedure: createExtractedFieldSchema(z.string()),
 });
 export type WarrantyExtraction = z.infer<typeof WarrantyExtractionSchema>;
 

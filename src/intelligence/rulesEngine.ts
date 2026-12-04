@@ -116,7 +116,11 @@ export class RulesOnlyIntelligenceEngine implements DocumentIntelligenceEngine {
       }
 
       case 'warranty_certificate': {
-        const payload = parseWarrantyCertificate(ocrResult);
+        const payload = parseWarrantyCertificate(ocrResult, {
+          countryCode,
+          knownPlateNumber,
+          filename,
+        });
         return createExtractionEnvelopeSchema(WarrantyExtractionSchema).parse({
           schemaVersion: 1,
           documentId,

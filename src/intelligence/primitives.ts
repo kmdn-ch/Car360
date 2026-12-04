@@ -421,6 +421,7 @@ export function detectDocumentKind(text: string): DocumentKind {
       [/permis de circulation|fahrzeugausweis|carte grise|certificat d['’]immatriculation|libretto di circolazione/i, 7],
       [/num[ée]ro de ch[âa]ssis|fahrgestellnummer|\b23\b.*ch[âa]ssis|\bD\.1\b|\bP\.3\b/i, 3],
       [/1[èe]re mise en circulation|erste inverkehrsetzung|champ\s*36|genre de v[ée]hicule|r[ée]ception par type/i, 3],
+      [/poids\s+total|gesamtgewicht|nombre\s+de\s+places|n[°o]\s*(?:de\s*)?matricule|stammnummer|date\s+d['’]expertise|champ\s*(?:18|27|33|39)|\bF\.2\b|\bS\.1\b/i, 3],
     ],
     insurance_policy: [
       [/police d['’]assurance|contrat d['’]assurance|assurance\s+(?:auto(?:mobile)?|voiture|v[ée]hicules?|casco|rc|voyage)|attestation d['’]assurance|certificat d['’]assurance|preneur d['’]assurance|livret\s+eti|\beti\s*\+|eti[- ]schutzbrief|libretto\s+eti|touring\s+club\s+suisse|versicherungspolice|versicherungsvertrag|motorfahrzeugversicherung|autoversicherung|polizza\s+(?:di\s+)?assicurazione|insurance\s+(?:policy|contract)|car\s+insurance/i, 8],
@@ -437,8 +438,8 @@ export function detectDocumentKind(text: string): DocumentKind {
       [/\bleasing\b/i, 2],
     ],
     warranty_certificate: [
-      [/certificat de garantie|extension de garantie|garantie constructeur|warranty certificate/i, 6],
-      [/garantie batterie|couverture garantie|kilom[ée]trage maximum/i, 3],
+      [/certificat de garantie|extension de garantie|garantie constructeur|garantie occasion|garantie mobilit[ée]|warranty certificate/i, 6],
+      [/garantie batterie|couverture garantie|kilom[ée]trage maximum|faire valoir la garantie|recours en garantie|service garantie|garantiefall|n[°o]\s*de\s*garantie/i, 4],
     ],
     maintenance_invoice: [
       [/facture|rechnung|fattura|invoice/i, 3],

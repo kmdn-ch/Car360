@@ -349,6 +349,15 @@ export const IncidentGuideView: React.FC = () => {
                     </span>
                   </button>
                 )}
+
+                {decision.recommendedOption.claimsProcedure && (
+                  <div className="rounded-[4px] border border-white/[0.08] bg-[#080B12] px-3 py-2 text-[11px] text-slate-300 leading-relaxed">
+                    <div className="text-[10px] font-medium uppercase tracking-wider text-slate-500 mb-0.5">
+                      {t('insurance.form.claimsProcedure')}
+                    </div>
+                    {decision.recommendedOption.claimsProcedure}
+                  </div>
+                )}
               </div>
 
               {decision.alternativeOptions.length > 0 && (

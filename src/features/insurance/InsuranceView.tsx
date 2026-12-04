@@ -102,18 +102,26 @@ export const InsuranceView: React.FC = () => {
   const [noticeDays, setNoticeDays] = useState('90');
   const [claimsPhone, setClaimsPhone] = useState('');
   const [claimsPhoneAbroad, setClaimsPhoneAbroad] = useState('');
+  const [claimsProcedure, setClaimsProcedure] = useState('');
   const [selectedPresetId, setSelectedPresetId] = useState('');
   const [editableCoverages, setEditableCoverages] = useState<
     EditableCoverageItem[]
   >(createDefaultAutoCoverages);
 
+  const [editingWarrantyId, setEditingWarrantyId] = useState<string | null>(
+    null
+  );
   const [warTitle, setWarTitle] = useState('');
   const [warProvider, setWarProvider] = useState('');
+  const [warPolicyNumber, setWarPolicyNumber] = useState('');
   const [warCategory, setWarCategory] =
     useState<WarrantyCategory>('manufacturer');
   const [warStart, setWarStart] = useState(todayIsoDate());
   const [warEnd, setWarEnd] = useState('');
   const [warMaxKm, setWarMaxKm] = useState('');
+  const [warCoverageSummary, setWarCoverageSummary] = useState('');
+  const [warClaimsPhone, setWarClaimsPhone] = useState('');
+  const [warClaimsProcedure, setWarClaimsProcedure] = useState('');
 
   const countryCode = state.settings.countryCode;
   const currency = state.settings.currency;
@@ -152,6 +160,7 @@ export const InsuranceView: React.FC = () => {
     setNoticeDays('90');
     setClaimsPhone('');
     setClaimsPhoneAbroad('');
+    setClaimsProcedure('');
     setEditableCoverages(createDefaultAutoCoverages());
     setPolicyModalOpen(true);
   };
@@ -175,6 +184,7 @@ export const InsuranceView: React.FC = () => {
     );
     setClaimsPhone(pol.claimsPhone ?? pol.emergencyPhoneLocal ?? '');
     setClaimsPhoneAbroad(pol.emergencyPhoneAbroad ?? '');
+    setClaimsProcedure(pol.claimsProcedure ?? '');
     setEditableCoverages(
       pol.coverages.map((c) => ({
         category: c.category,
@@ -246,6 +256,7 @@ export const InsuranceView: React.FC = () => {
       emergencyPhoneLocal: primaryPhone,
       emergencyPhoneAbroad: claimsPhoneAbroad.trim() || undefined,
       claimsEmail: existingPolicy?.claimsEmail,
+      claimsProcedure: claimsProcedure.trim() || undefined,
       portalUrl: existingPolicy?.portalUrl,
       cgaVersion: existingPolicy?.cgaVersion,
       coverages,
@@ -271,31 +282,74 @@ export const InsuranceView: React.FC = () => {
     );
   };
 
-  const handleAddWarranty = async (e: React.FormEvent) => {
+  const openNewWarrantyModal = () => {
+    setEditingWarrantyId(null);
+    setWarTitle('');
+    setWarProvider('');
+    setWarPolicyNumber('');
+    setWarCategory('manufacturer');
+    setWarStart(todayIsoDate());
+    setWarEnd('');
+    setWarMaxKm('');
+    setWarCoverageSummary('');
+    setWarClaimsPhone('');
+    setWarClaimsProcedure('');
+    setWarrantyModalOpen(true);
+  };
+
+  const openEditWarrantyModal = (w: Warranty) => {
+    setEditingWarrantyId(w.id);
+    setWarTitle(w.title);
+    setWarProvider(w.provider);
+    setWarPolicyNumber(w.policyNumber ?? '');
+    setWarCategory(w.category);
+    setWarStart(w.startDate);
+    setWarEnd(w.endDate);
+    setWarMaxKm(w.maxKm !== undefined ? String(w.maxKm) : '');
+    setWarCoverageSummary(w.coverageSummary ?? '');
+    setWarClaimsPhone(w.claimsPhone ?? '');
+    setWarClaimsProcedure(w.claimsProcedure ?? '');
+    setWarrantyModalOpen(true);
+  };
+
+  const handleSaveWarranty = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!warTitle.trim() || !warProvider.trim() || !warEnd) return;
     const nowIso = new Date().toISOString();
+    const existing = editingWarrantyId
+      ? state.warranties.find((w) => w.id === editingWarrantyId)
+      : undefined;
+    const warId = existing?.id ?? createId('war');
     const item: Warranty = {
-      id: createId('war'),
+      id: warId,
       vehicleId: activeVehicle.id,
       title: warTitle.trim(),
       provider: warProvider.trim(),
+      policyNumber: warPolicyNumber.trim() || undefined,
       category: warCategory,
       startDate: warStart,
       endDate: warEnd,
       maxKm: warMaxKm ? Number.parseInt(warMaxKm, 10) : undefined,
-      createdAt: nowIso,
+      coverageSummary: warCoverageSummary.trim() || undefined,
+      claimsPhone: warClaimsPhone.trim() || undefined,
+      claimsEmail: existing?.claimsEmail,
+      claimsProcedure: warClaimsProcedure.trim() || undefined,
+      notes: existing?.notes,
+      documentId: existing?.documentId,
+      createdAt: existing?.createdAt ?? nowIso,
       updatedAt: nowIso,
     };
     await updateState((prev) => ({
       ...prev,
-      warranties: [...prev.warranties, item],
+      warranties: existing
+        ? prev.warranties.map((w) => (w.id === warId ? item : w))
+        : [...prev.warranties, item],
     }));
-    setWarTitle('');
-    setWarProvider('');
-    setWarEnd('');
-    setWarMaxKm('');
     setWarrantyModalOpen(false);
+    setEditingWarrantyId(null);
+    if (existing) {
+      showToast(t('insurance.warrantyUpdatedToast'));
+    }
   };
 
   return (
@@ -464,6 +518,15 @@ export const InsuranceView: React.FC = () => {
                   </div>
                 )}
 
+                {pol.claimsProcedure && (
+                  <div className="rounded-[4px] border border-white/[0.08] bg-[#080B12] px-2.5 py-2 text-[11px] text-slate-300 leading-relaxed">
+                    <span className="font-medium text-slate-400">
+                      {t('insurance.form.claimsProcedure')} :{' '}
+                    </span>
+                    {pol.claimsProcedure}
+                  </div>
+                )}
+
                 {pol.exclusions.length > 0 && (
                   <div className="border-l-2 border-rose-500/60 pl-2.5 text-[11px] text-slate-400">
                     {pol.exclusions.map((ex) => ex.label).join(' · ')}
@@ -483,7 +546,7 @@ export const InsuranceView: React.FC = () => {
           </h2>
           <button
             type="button"
-            onClick={() => setWarrantyModalOpen(true)}
+            onClick={openNewWarrantyModal}
             className="inline-flex items-center gap-1 text-xs font-medium text-[#60A5FA] cursor-pointer"
           >
             <Plus className="h-3.5 w-3.5" />
@@ -498,30 +561,82 @@ export const InsuranceView: React.FC = () => {
         ) : (
           <div className="divide-y divide-white/[0.08] border-y border-white/[0.08]">
             {warranties.map((w) => (
-              <div
-                key={w.id}
-                className="flex items-center justify-between gap-2 py-2.5 text-xs"
-              >
-                <div className="min-w-0">
-                  <div className="font-medium truncate">{w.title}</div>
-                  <div className="text-[11px] text-slate-500">
-                    {w.provider} · {formatDateDisplay(w.endDate, countryCode)}
-                    {w.maxKm ? ` · ${w.maxKm} ${t('common.km')}` : ''}
+              <div key={w.id} className="space-y-2 py-3 text-xs">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-medium truncate">{w.title}</div>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
+                      <span>{w.provider}</span>
+                      {w.policyNumber && (
+                        <>
+                          <span>·</span>
+                          <span className="font-mono text-slate-300">
+                            {w.policyNumber}
+                          </span>
+                        </>
+                      )}
+                      <span>·</span>
+                      <span>
+                        {formatDateDisplay(w.startDate, countryCode)} →{' '}
+                        {formatDateDisplay(w.endDate, countryCode)}
+                      </span>
+                      {w.maxKm ? ` · ${w.maxKm} ${t('common.km')}` : ''}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => openEditWarrantyModal(w)}
+                      aria-label={t('common.edit')}
+                      className="rounded-[4px] p-1 text-slate-400 hover:text-[#60A5FA] cursor-pointer"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateState((prev) => ({
+                          ...prev,
+                          warranties: prev.warranties.filter(
+                            (x) => x.id !== w.id
+                          ),
+                        }))
+                      }
+                      aria-label={t('common.delete')}
+                      className="rounded-[4px] p-1 text-slate-500 hover:text-rose-400 cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() =>
-                    updateState((prev) => ({
-                      ...prev,
-                      warranties: prev.warranties.filter((x) => x.id !== w.id),
-                    }))
-                  }
-                  aria-label={t('common.delete')}
-                  className="p-1 text-slate-500 hover:text-rose-400 cursor-pointer"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
+                {w.coverageSummary && (
+                  <p className="text-[11px] text-slate-300 leading-relaxed">
+                    {w.coverageSummary}
+                  </p>
+                )}
+                {w.claimsPhone && (
+                  <div>
+                    <a
+                      href={telHref(w.claimsPhone)}
+                      className="inline-flex items-center gap-1.5 rounded-[4px] border border-white/[0.1] bg-[#0E131E] px-2.5 py-1 text-[11px] font-medium text-slate-200"
+                    >
+                      {w.claimsPhone.trim().startsWith('+') ? (
+                        <Globe className="h-3 w-3 text-[#60A5FA]" />
+                      ) : (
+                        <Phone className="h-3 w-3 text-emerald-400" />
+                      )}
+                      {w.claimsPhone}
+                    </a>
+                  </div>
+                )}
+                {w.claimsProcedure && (
+                  <div className="rounded-[4px] border border-white/[0.08] bg-[#080B12] px-2.5 py-1.5 text-[11px] text-slate-400 leading-relaxed">
+                    <span className="font-medium text-slate-300">
+                      {t('insurance.form.claimsProcedure')} :{' '}
+                    </span>
+                    {w.claimsProcedure}
+                  </div>
+                )}
               </div>
             ))}
           </div>
@@ -690,6 +805,15 @@ export const InsuranceView: React.FC = () => {
               />
             </Field>
           </div>
+          <Field label={t('insurance.form.claimsProcedure')}>
+            <textarea
+              rows={2}
+              placeholder={t('insurance.form.claimsProcedurePlaceholder')}
+              value={claimsProcedure}
+              onChange={(e) => setClaimsProcedure(e.target.value)}
+              className={`${inputClass} resize-none`}
+            />
+          </Field>
 
           <div className="space-y-2 pt-1">
             <div className={sectionTitleClass}>
@@ -720,13 +844,20 @@ export const InsuranceView: React.FC = () => {
         </form>
       </Modal>
 
-      {/* Add Warranty Bottom Sheet */}
+      {/* Add / Edit Warranty Bottom Sheet */}
       <Modal
         open={warrantyModalOpen}
-        title={t('insurance.addWarranty')}
-        onClose={() => setWarrantyModalOpen(false)}
+        title={
+          editingWarrantyId
+            ? t('insurance.editWarranty')
+            : t('insurance.addWarranty')
+        }
+        onClose={() => {
+          setWarrantyModalOpen(false);
+          setEditingWarrantyId(null);
+        }}
       >
-        <form onSubmit={handleAddWarranty} className="space-y-3.5">
+        <form onSubmit={handleSaveWarranty} className="space-y-3.5">
           <Field label={`${t('insurance.form.warrantyTitle')} *`}>
             <input
               type="text"
@@ -736,15 +867,25 @@ export const InsuranceView: React.FC = () => {
               className={inputClass}
             />
           </Field>
-          <Field label={`${t('insurance.form.provider')} *`}>
-            <input
-              type="text"
-              required
-              value={warProvider}
-              onChange={(e) => setWarProvider(e.target.value)}
-              className={inputClass}
-            />
-          </Field>
+          <div className="grid grid-cols-2 gap-2.5">
+            <Field label={`${t('insurance.form.provider')} *`}>
+              <input
+                type="text"
+                required
+                value={warProvider}
+                onChange={(e) => setWarProvider(e.target.value)}
+                className={inputClass}
+              />
+            </Field>
+            <Field label={t('insurance.form.policyNumber')}>
+              <input
+                type="text"
+                value={warPolicyNumber}
+                onChange={(e) => setWarPolicyNumber(e.target.value)}
+                className={inputClass}
+              />
+            </Field>
+          </div>
           <div className="grid grid-cols-2 gap-2.5">
             <Field label={t('insurance.form.startDate')}>
               <input
@@ -793,10 +934,38 @@ export const InsuranceView: React.FC = () => {
               />
             </Field>
           </div>
+          <Field label={t('insurance.form.claimsPhone')}>
+            <input
+              type="tel"
+              value={warClaimsPhone}
+              onChange={(e) => setWarClaimsPhone(e.target.value)}
+              className={inputClass}
+            />
+          </Field>
+          <Field label={t('insurance.form.coverageSummary')}>
+            <textarea
+              rows={2}
+              value={warCoverageSummary}
+              onChange={(e) => setWarCoverageSummary(e.target.value)}
+              className={`${inputClass} resize-none`}
+            />
+          </Field>
+          <Field label={t('insurance.form.claimsProcedure')}>
+            <textarea
+              rows={2}
+              placeholder={t('insurance.form.claimsProcedurePlaceholder')}
+              value={warClaimsProcedure}
+              onChange={(e) => setWarClaimsProcedure(e.target.value)}
+              className={`${inputClass} resize-none`}
+            />
+          </Field>
           <div className="grid grid-cols-2 gap-2.5 pt-2">
             <button
               type="button"
-              onClick={() => setWarrantyModalOpen(false)}
+              onClick={() => {
+                setWarrantyModalOpen(false);
+                setEditingWarrantyId(null);
+              }}
               className={secondaryBtnClass}
             >
               {t('common.cancel')}
