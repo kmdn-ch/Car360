@@ -690,19 +690,41 @@ export const ExtractionReviewModal: React.FC<ExtractionReviewModalProps> = ({
           </div>
         ) : (
           <>
-            <div className="flex items-center justify-between text-[11px] text-slate-400">
-              <span>{t('vault.review.engineLabel')}</span>
-              <span
-                className={`rounded-[4px] border px-2 py-0.5 text-[10px] font-medium ${
-                  draft.engineUsed === 'local_slm'
-                    ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-                    : 'border-white/[0.12] bg-[#0E131E] text-slate-300'
-                }`}
-              >
-                {draft.engineUsed === 'local_slm'
-                  ? t('vault.review.engineSlm')
-                  : t('vault.review.engineRules')}
-              </span>
+            <div className="space-y-1">
+              <div className="flex items-center justify-between text-[11px] text-slate-400">
+                <span>{t('vault.review.engineLabel')}</span>
+                <span
+                  className={`rounded-[4px] border px-2 py-0.5 text-[10px] font-medium ${
+                    draft.engineUsed === 'local_slm'
+                      ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                      : 'border-white/[0.12] bg-[#0E131E] text-slate-300'
+                  }`}
+                >
+                  {draft.engineUsed === 'local_slm'
+                    ? t('vault.review.engineSlm')
+                    : t('vault.review.engineRules')}
+                </span>
+              </div>
+              {draft.engineUsed !== 'local_slm' &&
+                draft.warnings.includes('local_slm_not_installed') && (
+                  <p className="text-[10px] text-slate-500">
+                    {t('vault.review.fallbackNotInstalled')}
+                  </p>
+                )}
+              {draft.engineUsed !== 'local_slm' &&
+                draft.warnings.includes('local_slm_timeout') && (
+                  <p className="text-[10px] text-amber-300/90">
+                    {t('vault.review.fallbackTimeout')}
+                  </p>
+                )}
+              {draft.engineUsed !== 'local_slm' &&
+                (draft.warnings.includes('local_slm_runtime_error') ||
+                  draft.warnings.includes('local_slm_invalid_json_ignored') ||
+                  draft.warnings.includes('local_slm_schema_mismatch_ignored')) && (
+                  <p className="text-[10px] text-amber-300/90">
+                    {t('vault.review.fallbackError')}
+                  </p>
+                )}
             </div>
 
             {needsOcr && (

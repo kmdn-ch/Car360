@@ -412,5 +412,25 @@ describe('Stage 1 PDF binary extraction + Stage 2A deterministic parsers', () =>
     expect(payload.coverages.some((c) => c.category === 'parking_damage')).toBe(
       true
     );
+
+    // Ensure "Données contractuelles Durée de l'assurance" is never picked as insurerName
+    // and en-dash date ranges populate both startDate and endDate
+    const headerlessContract = `
+      Données contractuelles Durée de l'assurance 09.12.2026 – 31.12.2027
+      N° de contrat : 123 456 789
+      Prime annuelle : CHF 2'334.90
+      Responsabilité civile · Casco complète · Bris de glace
+    `;
+    const headerlessRes = await pipeline.analyzeOcrResult({
+      documentId: 'doc-ins-headerless',
+      ocrResult: buildOcrResultFromPages([headerlessContract]),
+    });
+    expect(headerlessRes.envelope.detectedKind).toBe('insurance_policy');
+    const hp = headerlessRes.envelope.payload as InsurancePolicyExtraction;
+    expect(hp.insurerName.value).toBeNull();
+    expect(hp.policyNumber.value).toBe('123 456 789');
+    expect(hp.startDate.value).toBe('2026-12-09');
+    expect(hp.endDate.value).toBe('2027-12-31');
+    expect(hp.annualPremium.value).toBe(2334.9);
   });
 });

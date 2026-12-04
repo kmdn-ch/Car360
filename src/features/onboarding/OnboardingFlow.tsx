@@ -30,6 +30,7 @@ import {
 import { createId, todayIsoDate } from '../../shared/utils/format';
 import {
   ingestAndAnalyzeFile,
+  reanalyzeExtractedText,
   type IngestedDocumentResult,
 } from '../vault/documentIngestion';
 import { ExtractionReviewModal } from '../vault/ExtractionReviewModal';
@@ -547,7 +548,28 @@ export const OnboardingFlow: React.FC = () => {
         open={Boolean(reviewItem)}
         filename={reviewItem?.filename ?? ''}
         envelope={reviewItem?.result.envelope ?? null}
+        ocrResult={reviewItem?.result.ocrResult ?? null}
         needsOcr={reviewItem?.result.needsOcr ?? false}
+        onChangeKind={async (kind) => {
+          if (!reviewItem?.result.ocrResult) return;
+          const nextEnvelope = await reanalyzeExtractedText({
+            documentId: reviewItem.result.meta.id,
+            ocrResult: reviewItem.result.ocrResult,
+            kind,
+          });
+          setReviewItem((curr) =>
+            curr
+              ? {
+                  ...curr,
+                  result: {
+                    ...curr.result,
+                    meta: { ...curr.result.meta, kind },
+                    envelope: nextEnvelope,
+                  },
+                }
+              : null
+          );
+        }}
         onStoreOnly={() => setReviewItem(null)}
         onConfirm={async (editedEnvelope) => {
           await updateState(

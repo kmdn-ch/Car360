@@ -44,14 +44,24 @@ export class ExtractionPipeline {
       onProgress,
     } = params;
     let fallbackUsed = false;
+    let hadSlmCandidate = false;
+    let slmWasAvailable = false;
+    const extraWarnings: string[] = [];
 
     for (let i = 0; i < this.engines.length; i += 1) {
       const engine = this.engines[i];
       if (!engine) continue;
 
+      if (engine.kind === 'local_slm') {
+        hadSlmCandidate = true;
+      }
+
       try {
         const available = await engine.isAvailable();
         if (!available) continue;
+        if (engine.kind === 'local_slm') {
+          slmWasAvailable = true;
+        }
 
         onProgress?.(engine.kind === 'local_slm' ? 'ai' : 'rules');
         const envelope = await engine.extract({
@@ -59,6 +69,16 @@ export class ExtractionPipeline {
           hintKind,
           ocrResult,
         });
+        if (engine === this.fallbackEngine) {
+          if (hadSlmCandidate && !slmWasAvailable) {
+            extraWarnings.push('local_slm_not_installed');
+          }
+          if (extraWarnings.length > 0) {
+            envelope.warnings = Array.from(
+              new Set([...envelope.warnings, ...extraWarnings])
+            );
+          }
+        }
         return {
           envelope,
           ocrResult,
@@ -67,12 +87,19 @@ export class ExtractionPipeline {
         };
       } catch (err) {
         // Gracefully degrade to next engine (eventually RulesOnlyIntelligenceEngine)
-        const reason =
-          err instanceof Error && err.name === 'AbortError'
-            ? 'timeout'
-            : err instanceof Error
-              ? err.message
-              : String(err);
+        const isTimeout =
+          err instanceof Error &&
+          (err.name === 'AbortError' || /abort/i.test(err.message));
+        const reason = isTimeout
+          ? 'timeout'
+          : err instanceof Error
+            ? err.message
+            : String(err);
+        if (engine.kind === 'local_slm') {
+          extraWarnings.push(
+            isTimeout ? 'local_slm_timeout' : 'local_slm_runtime_error'
+          );
+        }
         if (typeof console !== 'undefined' && typeof console.warn === 'function') {
           console.warn(
             `[Car360] Local engine "${engine.kind}" failed, falling back:`,
@@ -88,6 +115,11 @@ export class ExtractionPipeline {
       hintKind,
       ocrResult,
     });
+    if (extraWarnings.length > 0) {
+      envelope.warnings = Array.from(
+        new Set([...envelope.warnings, ...extraWarnings])
+      );
+    }
     return {
       envelope,
       ocrResult,

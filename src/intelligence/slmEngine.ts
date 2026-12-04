@@ -505,6 +505,11 @@ export class HybridSlmIntelligenceEngine implements DocumentIntelligenceEngine {
 
     const parsedRaw = extractJsonBlock(rawJson);
     if (!parsedRaw) {
+      if (typeof console !== 'undefined' && typeof console.warn === 'function') {
+        console.warn(
+          `[Car360 AI] Local SLM returned non-JSON output (${rawJson.length} chars); keeping rules baseline`
+        );
+      }
       return {
         ...baseline,
         warnings: [...baseline.warnings, 'local_slm_invalid_json_ignored'],

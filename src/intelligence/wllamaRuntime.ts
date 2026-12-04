@@ -133,6 +133,11 @@ export class WllamaLocalSlmRuntime implements LocalSlmRuntime {
         }
       };
 
+      const startedAt = Date.now();
+      console.log(
+        `[Car360 AI] Loading local model "${model.id}" (${Math.round(bytes.byteLength / (1024 * 1024))} MiB)...`
+      );
+
       let wllama;
       try {
         wllama = await initWithParams();
@@ -145,6 +150,9 @@ export class WllamaLocalSlmRuntime implements LocalSlmRuntime {
         wllama = await initWithParams({ n_gpu_layers: 0 });
       }
 
+      console.log(
+        `[Car360 AI] Model "${model.id}" loaded in ${Date.now() - startedAt} ms`
+      );
       this.instance = wllama as unknown as WllamaLike;
       this.loadedModelId = model.id;
       return this.instance;
@@ -160,6 +168,7 @@ export class WllamaLocalSlmRuntime implements LocalSlmRuntime {
     userPrompt: string;
     maxTokens: number;
   }): Promise<string> {
+    const startedAt = Date.now();
     const wllama = await this.ensureLoaded();
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), LOCAL_SLM_TIMEOUT_MS);
@@ -175,7 +184,11 @@ export class WllamaLocalSlmRuntime implements LocalSlmRuntime {
         max_tokens: params.maxTokens,
         response_format: { type: 'json_object' },
       });
-      return res.choices[0]?.message?.content ?? '{}';
+      const content = res.choices[0]?.message?.content ?? '{}';
+      console.log(
+        `[Car360 AI] Inference finished in ${Date.now() - startedAt} ms (${content.length} chars)`
+      );
+      return content;
     } finally {
       clearTimeout(timer);
     }

@@ -217,19 +217,21 @@ export function parseInsurancePolicy(
 
       if (!insurerName.value) {
         const ins = line.match(
-          /(?:assureur|compagnie\s+d['’]assurance|compagnie|versicherer|insurer)\s*[:.]?\s*(.{3,90})/i
+          /(?:assureur|compagnie\s+d['’]assurance|compagnie|versicherer|insurer)\s*[:.]\s*(.{3,90})/i
         );
         if (ins?.[1]) {
           insurerName = makeField(ins[1].trim(), 0.9, page.pageNumber, line);
         } else if (
           page.pageNumber === 1 &&
           i < 12 &&
-          /(?:\bSA\b|\bAG\b|\bGmbH\b|Assurances?|Versicherung|Insurance)/i.test(line) &&
-          !/contrat\s+d['’]assurance|police\s+d['’]assurance|conditions\s+g[ée]n[ée]rales|preneur\s+d['’]assurance|leasing/i.test(
+          /(?:\bSA\b|\bAG\b|\bGmbH\b|\bAssurances\b|\bVersicherungen?\b|\bInsurance\b)/i.test(
+            line
+          ) &&
+          !/contrat\s+d['’]assurance|police\s+d['’]assurance|dur[ée]e\s+de\s+l['’]assurance|donn[ée]es\s+contractuelles|conditions\s+g[ée]n[ée]rales|preneur\s+d['’]assurance|leasing|\d{2}[./-]\d{2}[./-]\d{4}/i.test(
             line
           ) &&
           line.length >= 4 &&
-          line.length <= 70
+          line.length <= 60
         ) {
           insurerName = makeField(line, 0.72, page.pageNumber, line);
         }
@@ -237,15 +239,15 @@ export function parseInsurancePolicy(
 
       if (!policyNumber.value) {
         const pol = line.match(
-          /(?:n[°o]\s*(?:de\s*)?(?:police|contrat)|num[ée]ro\s+(?:de\s*)?(?:police|contrat)|(?:police|contrat)\s*n[°o]|policen-?nr\.?|vertrags-?nr\.?|policy\s*(?:no|number|#)|contract\s*(?:no|number|#))\s*[:.]?\s*([A-Z0-9'’\-/.]{4,32})/i
+          /(?:n[°o]\s*(?:de\s*)?(?:police|contrat)|num[ée]ro\s+(?:de\s*)?(?:police|contrat)|(?:police|contrat)\s*n[°o]|policen-?nr\.?|vertrags-?nr\.?|policy\s*(?:no|number|#)|contract\s*(?:no|number|#))\s*[:.]?\s*([A-Z0-9'’\-/.]+(?:[ -][A-Z0-9'’\-/.]+){0,3})/i
         );
-        if (pol?.[1] && /\d/.test(pol[1])) {
+        if (pol?.[1] && /\d/.test(pol[1]) && pol[1].trim().length >= 4) {
           policyNumber = makeField(pol[1].trim(), 0.94, page.pageNumber, line);
         } else if (
           /^(?:n[°o]\s*(?:de\s*)?(?:police|contrat)|num[ée]ro\s+(?:de\s*)?(?:police|contrat)|policen-?nr\.?|vertrags-?nr\.?|policy\s*(?:no|number)|contract\s*(?:no|number))\s*[:.]?$/i.test(
             line
           ) &&
-          /^[A-Z0-9'’\-/.]{4,32}$/i.test(nextLine) &&
+          /^[A-Z0-9'’\-/. ]{4,32}$/i.test(nextLine) &&
           /\d/.test(nextLine)
         ) {
           policyNumber = makeField(
@@ -271,10 +273,10 @@ export function parseInsurancePolicy(
         }
       }
 
-      // Period / start & end dates (supports same-line and next-line values)
+      // Period / start & end dates (supports same-line, next-line, and en-dash ranges)
       if (!startDate.value || !endDate.value) {
         const rangeMatch = line.match(
-          /(?:du|validit[ée]|valable\s+du|p[ée]riode|d[ée]but|von)\s*[:.]?\s*(\d{1,2}[./-]\d{1,2}[./-]\d{4}|\d{4}-\d{2}-\d{2})\s*(?:au|[àa]|bis|-)\s*(\d{1,2}[./-]\d{1,2}[./-]\d{4}|\d{4}-\d{2}-\d{2})/i
+          /(?:du|validit[ée]|valable\s+du|p[ée]riode|d[ée]but|dur[ée]e(?:\s+de\s+l['’]assurance|\s+du\s+contrat)?|von)\s*[:.]?\s*(\d{1,2}[./-]\d{1,2}[./-]\d{4}|\d{4}-\d{2}-\d{2})\s*(?:au|[àa]|bis|[–—-])\s*(\d{1,2}[./-]\d{1,2}[./-]\d{4}|\d{4}-\d{2}-\d{2})/i
         );
         if (rangeMatch?.[1] && rangeMatch[2]) {
           const s = parseFlexibleDate(rangeMatch[1]);
@@ -288,7 +290,7 @@ export function parseInsurancePolicy(
         } else {
           if (
             !startDate.value &&
-            /d[ée]but|date\s+d['’]effet|valable\s+d[èe]s|beginn|vertragsbeginn|start\s*date/i.test(
+            /d[ée]but|dur[ée]e\s+de\s+l['’]assurance|date\s+d['’]effet|valable\s+d[èe]s|beginn|vertragsbeginn|start\s*date/i.test(
               line
             )
           ) {
