@@ -114,20 +114,19 @@ describe('Car360 Mobile-Native UI flows (Onboarding -> Garage -> Contracts -> In
       ).toBeInTheDocument();
     });
 
-    // 5. Go to Contrats (default sub-tab = Assurances) & add policy
-    fireEvent.click(screen.getByRole('button', { name: /Contrats/i }));
+    // 5. Verify bottom navigation bar shows the exact 5 tabs & navigate to Financement then Assurances
+    const navButtons = screen
+      .getByRole('navigation', { name: /Navigation principale/i })
+      .querySelectorAll('button');
+    expect(Array.from(navButtons).map((b) => b.textContent?.trim())).toEqual([
+      'Aperçu',
+      'Assurances',
+      'Entretien',
+      'Financement',
+      'Documents',
+    ]);
 
-    await waitFor(() => {
-      expect(
-        screen.getByRole('button', { name: /Ajouter une police/i })
-      ).toBeInTheDocument();
-    });
-    // Document import must NOT appear inside Contrats (exclusively in Documents)
-    expect(
-      screen.queryByRole('button', { name: /Importer police/i })
-    ).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('tab', { name: /Financement/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Financement/i }));
     await waitFor(() => {
       expect(
         screen.getByRole('button', { name: /Configurer un financement/i })
@@ -137,12 +136,16 @@ describe('Car360 Mobile-Native UI flows (Onboarding -> Garage -> Contracts -> In
       screen.queryByRole('button', { name: /Importer contrat/i })
     ).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('tab', { name: /Assurances/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Assurances/i }));
     await waitFor(() => {
       expect(
         screen.getByRole('button', { name: /Ajouter une police/i })
       ).toBeInTheDocument();
     });
+    expect(
+      screen.queryByRole('button', { name: /Importer police/i })
+    ).not.toBeInTheDocument();
+
     fireEvent.click(screen.getByRole('button', { name: /Ajouter une police/i }));
 
     fireEvent.change(screen.getByLabelText(/Assureur/i), {

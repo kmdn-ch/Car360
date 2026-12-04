@@ -41,7 +41,6 @@ export const IncidentGuideView: React.FC = () => {
     state,
     activeVehicle,
     setActiveTab,
-    setContractsSubTab,
     showToast,
   } = useGarage();
 
@@ -378,10 +377,7 @@ export const IncidentGuideView: React.FC = () => {
               </p>
               <button
                 type="button"
-                onClick={() => {
-                  setContractsSubTab('insurance');
-                  setActiveTab('contracts');
-                }}
+                onClick={() => setActiveTab('insurance')}
                 className={`${secondaryBtnClass} w-full`}
               >
                 {t('nav.insurance')}

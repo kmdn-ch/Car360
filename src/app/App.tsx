@@ -1,9 +1,10 @@
 import React from 'react';
 import { Lock } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { ContractsView } from '../features/contracts/ContractsView';
 import { DashboardView } from '../features/dashboard/DashboardView';
+import { FinancingView } from '../features/financing/FinancingView';
 import { IncidentGuideView } from '../features/incident-guide/IncidentGuideView';
+import { InsuranceView } from '../features/insurance/InsuranceView';
 import { MaintenanceView } from '../features/maintenance/MaintenanceView';
 import { OnboardingFlow } from '../features/onboarding/OnboardingFlow';
 import { SettingsView } from '../features/settings/SettingsView';
@@ -19,14 +20,16 @@ const ActiveTabScreen: React.FC = () => {
   switch (activeTab) {
     case 'dashboard':
       return <DashboardView />;
-    case 'incident':
-      return <IncidentGuideView />;
+    case 'insurance':
+      return <InsuranceView />;
     case 'maintenance':
       return <MaintenanceView />;
-    case 'contracts':
-      return <ContractsView />;
+    case 'financing':
+      return <FinancingView />;
     case 'documents':
       return <DocumentsVaultView />;
+    case 'incident':
+      return <IncidentGuideView />;
     case 'settings':
       return <SettingsView />;
   }

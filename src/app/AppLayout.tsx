@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   ArrowLeft,
   FolderClosed,
+  Landmark,
   LayoutGrid,
   Pencil,
   Settings,
@@ -22,9 +23,9 @@ interface NavItem {
 
 const BOTTOM_TABS: NavItem[] = [
   { id: 'dashboard', labelKey: 'nav.dashboard', icon: LayoutGrid },
-  { id: 'incident', labelKey: 'nav.incident', icon: ShieldAlert, accent: true },
+  { id: 'insurance', labelKey: 'nav.insurance', icon: ShieldCheck },
   { id: 'maintenance', labelKey: 'nav.maintenance', icon: Wrench },
-  { id: 'contracts', labelKey: 'nav.contracts', icon: ShieldCheck },
+  { id: 'financing', labelKey: 'nav.financing', icon: Landmark },
   { id: 'documents', labelKey: 'nav.documents', icon: FolderClosed },
 ];
 
@@ -47,6 +48,8 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({
   } = useGarage();
 
   const isSettings = activeTab === 'settings';
+  const isIncident = activeTab === 'incident';
+  const isSecondaryScreen = isSettings || isIncident;
   const [editVehicleOpen, setEditVehicleOpen] = useState(false);
 
   return (
@@ -56,7 +59,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({
         <header className="sticky top-0 z-30 safe-top border-b border-white/[0.08] bg-[#080B12]/95 backdrop-blur-md">
           <div className="flex h-13 items-center justify-between gap-3 px-4">
             <div className="flex items-center gap-2.5 min-w-0">
-              {isSettings ? (
+              {isSecondaryScreen ? (
                 <button
                   type="button"
                   onClick={() => setActiveTab('dashboard')}
@@ -67,9 +70,9 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({
                 </button>
               ) : null}
 
-              {isSettings ? (
+              {isSecondaryScreen ? (
                 <span className="font-display text-base font-semibold tracking-tight">
-                  {t('nav.settings')}
+                  {isIncident ? t('incident.title') : t('nav.settings')}
                 </span>
               ) : state.vehicles.length > 1 ? (
                 <select
@@ -110,8 +113,18 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({
               )}
             </div>
 
-            {!isSettings && (
+            {!isSecondaryScreen && (
               <div className="flex items-center gap-0.5 shrink-0">
+                <button
+                  type="button"
+                  disabled={isAnalyzingDocument}
+                  onClick={() => setActiveTab('incident')}
+                  aria-label={t('nav.incident')}
+                  title={t('incident.title')}
+                  className="flex h-9 w-9 items-center justify-center rounded-[4px] text-rose-400 hover:bg-rose-500/10 hover:text-rose-300 transition-colors disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
+                >
+                  <ShieldAlert className="h-[18px] w-[18px]" />
+                </button>
                 {activeVehicle && (
                   <button
                     type="button"
