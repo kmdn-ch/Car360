@@ -257,6 +257,7 @@ export const GarageProvider: React.FC<{ children: React.ReactNode }> = ({
         stateRef.current.vehicles[0]?.id;
       if (!vehicleId) return null;
 
+      const vehicle = stateRef.current.vehicles.find((v) => v.id === vehicleId);
       isAnalyzingRef.current = true;
       setIsAnalyzingDocument(true);
       setAnalysisStage('pdf');
@@ -267,6 +268,7 @@ export const GarageProvider: React.FC<{ children: React.ReactNode }> = ({
           vault,
           hintKind,
           countryCode: stateRef.current.settings.countryCode,
+          knownPlateNumber: vehicle?.plateNumber,
           onProgress: (stage) => {
             setAnalysisStage(stage);
             onProgress?.(stage);
@@ -304,6 +306,9 @@ export const GarageProvider: React.FC<{ children: React.ReactNode }> = ({
       hintKind?: DocumentKind,
       onProgress?: (stage: string) => void
     ): Promise<IngestedDocumentResult | null> => {
+      const vehicle = stateRef.current.vehicles.find(
+        (v) => v.id === doc.vehicleId
+      );
       isAnalyzingRef.current = true;
       setIsAnalyzingDocument(true);
       setAnalysisStage('pdf');
@@ -313,6 +318,7 @@ export const GarageProvider: React.FC<{ children: React.ReactNode }> = ({
           vault,
           hintKind,
           countryCode: stateRef.current.settings.countryCode,
+          knownPlateNumber: vehicle?.plateNumber,
           onProgress: (stage) => {
             setAnalysisStage(stage);
             onProgress?.(stage);
@@ -350,12 +356,16 @@ export const GarageProvider: React.FC<{ children: React.ReactNode }> = ({
   const changePendingReviewKind = useCallback(
     async (kind: DocumentKind) => {
       if (!pendingReview?.result.ocrResult) return;
+      const vehicle = stateRef.current.vehicles.find(
+        (v) => v.id === pendingReview.vehicleId
+      );
       const nextEnvelope = await reanalyzeExtractedText({
         documentId: pendingReview.result.meta.id,
         ocrResult: pendingReview.result.ocrResult,
         kind,
         countryCode: stateRef.current.settings.countryCode,
         filename: pendingReview.filename,
+        knownPlateNumber: vehicle?.plateNumber,
       });
       setPendingReview((curr) =>
         curr

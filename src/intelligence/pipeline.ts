@@ -35,6 +35,7 @@ export class ExtractionPipeline {
     hintKind?: DocumentKind;
     countryCode?: CountryCode;
     filename?: string;
+    knownPlateNumber?: string;
     needsOcr?: boolean;
     onProgress?: (stage: string) => void;
   }): Promise<PipelineAnalysisResult> {
@@ -44,6 +45,7 @@ export class ExtractionPipeline {
       hintKind,
       countryCode,
       filename,
+      knownPlateNumber,
       needsOcr = false,
       onProgress,
     } = params;
@@ -74,6 +76,7 @@ export class ExtractionPipeline {
           ocrResult,
           countryCode,
           filename,
+          knownPlateNumber,
         });
         if (engine === this.fallbackEngine) {
           if (hadSlmCandidate && !slmWasAvailable) {
@@ -122,6 +125,7 @@ export class ExtractionPipeline {
       ocrResult,
       countryCode,
       filename,
+      knownPlateNumber,
     });
     if (extraWarnings.length > 0) {
       envelope.warnings = Array.from(
@@ -142,6 +146,7 @@ export class ExtractionPipeline {
     hintKind?: DocumentKind;
     countryCode?: CountryCode;
     filename?: string;
+    knownPlateNumber?: string;
     onProgress?: (stage: string) => void;
   }): Promise<PipelineAnalysisResult> {
     const pdfOutput = await extractTextFromPdfBytes(
@@ -154,6 +159,7 @@ export class ExtractionPipeline {
       hintKind: params.hintKind,
       countryCode: params.countryCode,
       filename: params.filename,
+      knownPlateNumber: params.knownPlateNumber,
       needsOcr: pdfOutput.needsOcr,
       onProgress: params.onProgress,
     });
@@ -166,6 +172,7 @@ export class ExtractionPipeline {
     hintKind?: DocumentKind;
     countryCode?: CountryCode;
     filename?: string;
+    knownPlateNumber?: string;
     onProgress?: (stage: string) => void;
   }): Promise<PipelineAnalysisResult> {
     params.onProgress?.('ocr:1/1');
@@ -182,6 +189,7 @@ export class ExtractionPipeline {
       hintKind: params.hintKind,
       countryCode: params.countryCode,
       filename: params.filename,
+      knownPlateNumber: params.knownPlateNumber,
       needsOcr: totalChars < 15,
       onProgress: params.onProgress,
     });

@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { VehicleEditModal } from '../features/vehicles/VehicleEditModal';
+import { BrandBadge } from '../shared/components/BrandBadge';
 import { useGarage, type AppTabId } from './GarageProvider';
 
 interface NavItem {
@@ -75,40 +76,54 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({
                   {isIncident ? t('incident.title') : t('nav.settings')}
                 </span>
               ) : state.vehicles.length > 1 ? (
-                <select
-                  aria-label={t('app.vehicleSelector')}
-                  disabled={isAnalyzingDocument}
-                  value={activeVehicle?.id ?? ''}
-                  onChange={(e) =>
-                    updateState((prev) => ({
-                      ...prev,
-                      settings: {
-                        ...prev.settings,
-                        activeVehicleId: e.target.value,
-                      },
-                    }))
-                  }
-                  className="max-w-[230px] truncate rounded-[4px] border border-white/[0.1] bg-[#0E131E] px-2.5 py-1 font-display text-sm font-semibold text-white disabled:opacity-40"
-                >
-                  {state.vehicles.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.nickname || `${v.make} ${v.model}`}
-                    </option>
-                  ))}
-                </select>
+                <div className="flex items-center gap-2 min-w-0">
+                  <BrandBadge
+                    kind="vehicle"
+                    name={activeVehicle?.make}
+                    size="sm"
+                  />
+                  <select
+                    aria-label={t('app.vehicleSelector')}
+                    disabled={isAnalyzingDocument}
+                    value={activeVehicle?.id ?? ''}
+                    onChange={(e) =>
+                      updateState((prev) => ({
+                        ...prev,
+                        settings: {
+                          ...prev.settings,
+                          activeVehicleId: e.target.value,
+                        },
+                      }))
+                    }
+                    className="max-w-[200px] truncate rounded-[4px] border border-white/[0.1] bg-[#0E131E] px-2.5 py-1 font-display text-sm font-semibold text-white disabled:opacity-40"
+                  >
+                    {state.vehicles.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.nickname || `${v.make} ${v.model}`}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               ) : (
-                <div className="min-w-0">
-                  <div className="truncate font-display text-[15px] font-semibold tracking-tight leading-tight">
-                    {activeVehicle
-                      ? activeVehicle.nickname ||
-                        `${activeVehicle.make} ${activeVehicle.model}`
-                      : t('app.name')}
-                  </div>
-                  {activeVehicle?.plateNumber && (
-                    <div className="text-[11px] font-mono text-slate-500 leading-tight mt-0.5">
-                      {activeVehicle.plateNumber}
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <BrandBadge
+                    kind="vehicle"
+                    name={activeVehicle?.make}
+                    size="sm"
+                  />
+                  <div className="min-w-0">
+                    <div className="truncate font-display text-[15px] font-semibold tracking-tight leading-tight">
+                      {activeVehicle
+                        ? activeVehicle.nickname ||
+                          `${activeVehicle.make} ${activeVehicle.model}`
+                        : t('app.name')}
                     </div>
-                  )}
+                    {activeVehicle?.plateNumber && (
+                      <div className="text-[11px] font-mono text-slate-500 leading-tight mt-0.5">
+                        {activeVehicle.plateNumber}
+                      </div>
+                    )}
+                  </div>
                 </div>
               )}
             </div>

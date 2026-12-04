@@ -33,6 +33,7 @@ async function analyzeBytesInternal(params: {
   bytes: Uint8Array;
   hintKind?: DocumentKind;
   countryCode?: CountryCode;
+  knownPlateNumber?: string;
   onProgress?: (stage: string) => void;
 }): Promise<{
   envelope: AnyExtractionEnvelope | null;
@@ -49,6 +50,7 @@ async function analyzeBytesInternal(params: {
     bytes,
     hintKind,
     countryCode,
+    knownPlateNumber,
     onProgress,
   } = params;
   const lowerName = filename.toLowerCase();
@@ -66,6 +68,7 @@ async function analyzeBytesInternal(params: {
         hintKind,
         countryCode,
         filename,
+        knownPlateNumber,
         onProgress,
       });
       return {
@@ -85,6 +88,7 @@ async function analyzeBytesInternal(params: {
         hintKind,
         countryCode,
         filename,
+        knownPlateNumber,
         onProgress,
       });
       return {
@@ -104,6 +108,7 @@ async function analyzeBytesInternal(params: {
         hintKind,
         countryCode,
         filename,
+        knownPlateNumber,
         onProgress,
       });
       return {
@@ -140,9 +145,18 @@ export async function ingestAndAnalyzeFile(params: {
   vault: EncryptedDocumentVault;
   hintKind?: DocumentKind;
   countryCode?: CountryCode;
+  knownPlateNumber?: string;
   onProgress?: (stage: string) => void;
 }): Promise<IngestedDocumentResult> {
-  const { file, vehicleId, vault, hintKind, countryCode, onProgress } = params;
+  const {
+    file,
+    vehicleId,
+    vault,
+    hintKind,
+    countryCode,
+    knownPlateNumber,
+    onProgress,
+  } = params;
   const documentId = createId('doc');
   const nowIso = new Date().toISOString();
   const bytes = await readFileAsBytes(file);
@@ -161,6 +175,7 @@ export async function ingestAndAnalyzeFile(params: {
     bytes,
     hintKind,
     countryCode,
+    knownPlateNumber,
     onProgress,
   });
 
@@ -194,6 +209,7 @@ export async function reanalyzeExtractedText(params: {
   kind: DocumentKind;
   countryCode?: CountryCode;
   filename?: string;
+  knownPlateNumber?: string;
 }): Promise<AnyExtractionEnvelope> {
   const res = await sharedPipeline.analyzeOcrResult({
     documentId: params.documentId,
@@ -201,6 +217,7 @@ export async function reanalyzeExtractedText(params: {
     hintKind: params.kind,
     countryCode: params.countryCode,
     filename: params.filename,
+    knownPlateNumber: params.knownPlateNumber,
   });
   return res.envelope;
 }
@@ -210,6 +227,7 @@ export async function reanalyzeVaultDocument(params: {
   vault: EncryptedDocumentVault;
   hintKind?: DocumentKind;
   countryCode?: CountryCode;
+  knownPlateNumber?: string;
   onProgress?: (stage: string) => void;
 }): Promise<IngestedDocumentResult | null> {
   const decrypted = await params.vault.getDocument(
@@ -225,6 +243,7 @@ export async function reanalyzeVaultDocument(params: {
     bytes: decrypted.bytes,
     hintKind: params.hintKind,
     countryCode: params.countryCode,
+    knownPlateNumber: params.knownPlateNumber,
     onProgress: params.onProgress,
   });
 

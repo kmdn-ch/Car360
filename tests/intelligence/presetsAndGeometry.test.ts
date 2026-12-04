@@ -21,7 +21,9 @@ import {
   ExtractionPipeline,
   buildOcrResultFromPages,
   clusterItemsIntoRows,
+  isLikelyLicensePlate,
 } from '../../src/intelligence';
+import { resolveBrandBadgeMeta } from '../../src/shared/components/BrandBadge';
 
 describe('Preloaded offline country directories & geometric (x, y) PDF extraction', () => {
   it('preloads country-specific insurers with verified 24/7 claims phones and blocks CGA acronyms', () => {
@@ -141,5 +143,46 @@ describe('Preloaded offline country directories & geometric (x, y) PDF extractio
     expect(payload.annualPremium.value).toBe(1620);
     const fullCasco = payload.coverages.find((c) => c.category === 'full_casco');
     expect(fullCasco?.deductibleAmount).toBe(1000);
+  });
+
+  it('never confuses Swiss/EU vehicle license plates with insurance policy numbers or leasing contract numbers', async () => {
+    expect(isLikelyLicensePlate('VD 900123')).toBe(true);
+    expect(isLikelyLicensePlate('GE 456 789')).toBe(true);
+    expect(isLikelyLicensePlate('AB-123-CD')).toBe(true);
+    expect(isLikelyLicensePlate('CUSTOM-99', 'CUSTOM-99')).toBe(true);
+    expect(isLikelyLicensePlate('POL-99001122')).toBe(false);
+    expect(isLikelyLicensePlate('123 456 789')).toBe(false);
+
+    const pipeline = new ExtractionPipeline();
+    const plateNearPolicyDoc = `
+      Contrat d'assurance auto Smile
+      N° de police
+      VD 900123
+      Plaque d'immatriculation : VD 900123
+      N° de contrat : 88442211   Plaque : VD 900123
+      Responsabilité civile · Casco complète · Bris de glace
+      Prime annuelle : CHF 1'420.00
+    `;
+    const res = await pipeline.analyzeOcrResult({
+      documentId: 'doc-plate-guard',
+      countryCode: 'CH',
+      knownPlateNumber: 'VD 900123',
+      ocrResult: buildOcrResultFromPages([plateNearPolicyDoc]),
+    });
+    expect(res.envelope.detectedKind).toBe('insurance_policy');
+    const payload = res.envelope.payload as InsurancePolicyExtraction;
+    // Must ignore "VD 900123" under "N° de police" and pick the real contract ID "88442211"
+    expect(payload.policyNumber.value).toBe('88442211');
+  });
+
+  it('resolves distinct monogram badges for preloaded insurers, lenders and vehicles, and falls back to generic icons for custom entries', () => {
+    expect(resolveBrandBadgeMeta('insurer', 'Smile', 'CH')?.code).toBe('SM');
+    expect(resolveBrandBadgeMeta('insurer', 'Assureur Inconnu SA', 'CH')).toBeNull();
+
+    expect(resolveBrandBadgeMeta('lender', 'AMAG Leasing', 'CH')?.code).toBe('AM');
+    expect(resolveBrandBadgeMeta('lender', 'Banque Locale Perso', 'CH')).toBeNull();
+
+    expect(resolveBrandBadgeMeta('vehicle', 'Mercedes-Benz')?.code).toBe('MB');
+    expect(resolveBrandBadgeMeta('vehicle', 'AlpinDemo Custom')).toBeNull();
   });
 });

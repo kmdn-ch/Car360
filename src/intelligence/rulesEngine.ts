@@ -39,8 +39,16 @@ export class RulesOnlyIntelligenceEngine implements DocumentIntelligenceEngine {
     ocrResult: DocumentOcrResult;
     countryCode?: CountryCode;
     filename?: string;
+    knownPlateNumber?: string;
   }): Promise<AnyExtractionEnvelope> {
-    const { documentId, hintKind, ocrResult, countryCode, filename } = params;
+    const {
+      documentId,
+      hintKind,
+      ocrResult,
+      countryCode,
+      filename,
+      knownPlateNumber,
+    } = params;
     const combinedText = ocrResult.pages.map((p) => p.rawText).join('\n');
     const detectedLanguage = detectDocumentLanguage(combinedText);
     const detectedKind: DocumentKind =
@@ -71,6 +79,7 @@ export class RulesOnlyIntelligenceEngine implements DocumentIntelligenceEngine {
         const payload = parseInsurancePolicy(ocrResult, {
           countryCode,
           filename,
+          knownPlateNumber,
         });
         return createExtractionEnvelopeSchema(
           InsurancePolicyExtractionSchema
@@ -90,6 +99,7 @@ export class RulesOnlyIntelligenceEngine implements DocumentIntelligenceEngine {
         const payload = parseFinancingContract(ocrResult, {
           countryCode,
           filename,
+          knownPlateNumber,
         });
         return createExtractionEnvelopeSchema(
           FinancingContractExtractionSchema

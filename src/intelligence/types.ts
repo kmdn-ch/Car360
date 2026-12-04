@@ -54,5 +54,6 @@ export interface DocumentIntelligenceEngine {
     ocrResult: DocumentOcrResult;
     countryCode?: CountryCode;
     filename?: string;
+    knownPlateNumber?: string;
   }): Promise<AnyExtractionEnvelope>;
 }

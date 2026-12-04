@@ -17,6 +17,7 @@ import {
   restoreEncryptedBackup,
   type BackupAttachmentInput,
 } from '../../storage';
+import { BrandBadge } from '../../shared/components/BrandBadge';
 import {
   Field,
   inputClass,
@@ -226,13 +227,16 @@ export const SettingsView: React.FC = () => {
                 key={v.id}
                 className="flex items-center justify-between gap-2 py-3 text-xs"
               >
-                <div className="min-w-0">
-                  <div className="font-medium truncate">
-                    {v.nickname || `${v.make} ${v.model}`}
-                  </div>
-                  <div className="text-[11px] text-slate-500">
-                    {v.make} {v.model}
-                    {v.plateNumber ? ` · ${v.plateNumber}` : ''}
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <BrandBadge kind="vehicle" name={v.make} size="sm" />
+                  <div className="min-w-0">
+                    <div className="font-medium truncate">
+                      {v.nickname || `${v.make} ${v.model}`}
+                    </div>
+                    <div className="text-[11px] text-slate-500">
+                      {v.make} {v.model}
+                      {v.plateNumber ? ` · ${v.plateNumber}` : ''}
+                    </div>
                   </div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">

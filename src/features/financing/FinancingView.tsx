@@ -8,6 +8,7 @@ import {
   evaluateFinancingExit,
 } from '../../domain/engines';
 import type { FinancingContract, FinancingType } from '../../domain/schemas';
+import { BrandBadge } from '../../shared/components/BrandBadge';
 import {
   Field,
   cardClass,
@@ -164,15 +165,22 @@ export const FinancingView: React.FC = () => {
         <>
           <section className={`${cardClass} space-y-3`}>
             <div className="flex items-start justify-between gap-2 pb-2.5 border-b border-white/[0.08]">
-              <div>
-                <div className="text-[11px] uppercase tracking-wider text-[#60A5FA] font-semibold">
-                  {t(`financing.types.${contract.type}`)}
+              <div className="flex items-start gap-2.5 min-w-0">
+                <BrandBadge
+                  kind="lender"
+                  name={contract.lenderName}
+                  countryCode={countryCode}
+                />
+                <div className="min-w-0">
+                  <div className="text-[11px] uppercase tracking-wider text-[#60A5FA] font-semibold">
+                    {t(`financing.types.${contract.type}`)}
+                  </div>
+                  {contract.lenderName && (
+                    <h2 className="font-display text-sm font-semibold mt-0.5 truncate">
+                      {contract.lenderName}
+                    </h2>
+                  )}
                 </div>
-                {contract.lenderName && (
-                  <h2 className="font-display text-sm font-semibold mt-0.5">
-                    {contract.lenderName}
-                  </h2>
-                )}
               </div>
               <button
                 type="button"
@@ -422,15 +430,23 @@ export const FinancingView: React.FC = () => {
               </select>
             </Field>
             <Field label={t('financing.lender')}>
-              <input
-                type="text"
-                value={lenderName}
-                onChange={(e) => {
-                  setLenderName(e.target.value);
-                  setSelectedLenderId('');
-                }}
-                className={inputClass}
-              />
+              <div className="flex items-center gap-2">
+                <BrandBadge
+                  kind="lender"
+                  name={lenderName}
+                  countryCode={countryCode}
+                  size="sm"
+                />
+                <input
+                  type="text"
+                  value={lenderName}
+                  onChange={(e) => {
+                    setLenderName(e.target.value);
+                    setSelectedLenderId('');
+                  }}
+                  className={inputClass}
+                />
+              </div>
             </Field>
           </div>
           <div className="grid grid-cols-2 gap-2.5">

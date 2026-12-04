@@ -17,6 +17,7 @@ import type {
   WarrantyCategory,
 } from '../../domain/schemas';
 import { addDaysIso } from '../../domain/utils/dates';
+import { BrandBadge } from '../../shared/components/BrandBadge';
 import {
   Field,
   cardClass,
@@ -247,20 +248,27 @@ export const InsuranceView: React.FC = () => {
             return (
               <article key={pol.id} className={`${cardClass} space-y-3`}>
                 <div className="flex items-start justify-between gap-2 pb-2.5 border-b border-white/[0.08]">
-                  <div className="min-w-0">
-                    <h2 className="font-display text-sm font-semibold truncate">
-                      {pol.insurerName}
-                    </h2>
-                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
-                      <span className="text-slate-300">
-                        {t(`insurance.roles.${pol.policyRole}`)}
-                      </span>
-                      {pol.policyNumber && (
-                        <>
-                          <span>·</span>
-                          <span className="font-mono">{pol.policyNumber}</span>
-                        </>
-                      )}
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    <BrandBadge
+                      kind="insurer"
+                      name={pol.insurerName}
+                      countryCode={countryCode}
+                    />
+                    <div className="min-w-0">
+                      <h2 className="font-display text-sm font-semibold truncate">
+                        {pol.insurerName}
+                      </h2>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
+                        <span className="text-slate-300">
+                          {t(`insurance.roles.${pol.policyRole}`)}
+                        </span>
+                        {pol.policyNumber && (
+                          <>
+                            <span>·</span>
+                            <span className="font-mono">{pol.policyNumber}</span>
+                          </>
+                        )}
+                      </div>
                     </div>
                   </div>
 
@@ -455,16 +463,24 @@ export const InsuranceView: React.FC = () => {
             </Field>
           )}
           <Field label={`${t('insurance.form.insurerName')} *`}>
-            <input
-              type="text"
-              required
-              value={insurerName}
-              onChange={(e) => {
-                setInsurerName(e.target.value);
-                setSelectedPresetId('');
-              }}
-              className={inputClass}
-            />
+            <div className="flex items-center gap-2">
+              <BrandBadge
+                kind="insurer"
+                name={insurerName}
+                countryCode={countryCode}
+                size="sm"
+              />
+              <input
+                type="text"
+                required
+                value={insurerName}
+                onChange={(e) => {
+                  setInsurerName(e.target.value);
+                  setSelectedPresetId('');
+                }}
+                className={inputClass}
+              />
+            </div>
           </Field>
           <div className="grid grid-cols-2 gap-2.5">
             <Field label={t('insurance.form.role')}>

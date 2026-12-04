@@ -2,11 +2,16 @@ import type { CountryCode, PolicyRole } from '../schemas';
 
 /**
  * Offline public directory of major auto insurers and roadside assistance clubs
- * per country, with verified public 24/7 claims/emergency hotlines.
+ * per country, with verified public 24/7 claims/emergency hotlines and original
+ * geometric monogram badge metadata (zero third-party trademarked logos).
  *
- * Strictly text-only nominative reference (zero logos, zero external network calls).
  * Users can always enter any custom insurer name and edit phone numbers freely.
  */
+export interface BrandBadgeMeta {
+  code: string;
+  accent: string;
+}
+
 export interface InsurerPreset {
   id: string;
   countryCode: CountryCode;
@@ -15,9 +20,13 @@ export interface InsurerPreset {
   claimsPhoneLocal: string;
   claimsPhoneAbroad?: string;
   defaultRole: PolicyRole;
+  badge: BrandBadgeMeta;
 }
 
-export const INSURER_PRESETS_BY_COUNTRY: Record<CountryCode, readonly InsurerPreset[]> = {
+export const INSURER_PRESETS_BY_COUNTRY: Record<
+  CountryCode,
+  readonly InsurerPreset[]
+> = {
   CH: [
     {
       id: 'ch-smile',
@@ -27,6 +36,7 @@ export const INSURER_PRESETS_BY_COUNTRY: Record<CountryCode, readonly InsurerPre
       claimsPhoneLocal: '0800 848 488',
       claimsPhoneAbroad: '+41 800 848 488',
       defaultRole: 'primary_auto',
+      badge: { code: 'SM', accent: '#E11D48' },
     },
     {
       id: 'ch-axa',
@@ -36,6 +46,7 @@ export const INSURER_PRESETS_BY_COUNTRY: Record<CountryCode, readonly InsurerPre
       claimsPhoneLocal: '0800 809 809',
       claimsPhoneAbroad: '+41 58 218 11 00',
       defaultRole: 'primary_auto',
+      badge: { code: 'AXA', accent: '#1D4ED8' },
     },
     {
       id: 'ch-mobiliere',
@@ -45,6 +56,7 @@ export const INSURER_PRESETS_BY_COUNTRY: Record<CountryCode, readonly InsurerPre
       claimsPhoneLocal: '00800 16 16 16 16',
       claimsPhoneAbroad: '+41 31 389 81 81',
       defaultRole: 'primary_auto',
+      badge: { code: 'LM', accent: '#DC2626' },
     },
     {
       id: 'ch-baloise',
@@ -54,6 +66,7 @@ export const INSURER_PRESETS_BY_COUNTRY: Record<CountryCode, readonly InsurerPre
       claimsPhoneLocal: '00800 24 800 800',
       claimsPhoneAbroad: '+41 58 285 28 28',
       defaultRole: 'primary_auto',
+      badge: { code: 'BA', accent: '#2563EB' },
     },
     {
       id: 'ch-helvetia',
@@ -63,6 +76,7 @@ export const INSURER_PRESETS_BY_COUNTRY: Record<CountryCode, readonly InsurerPre
       claimsPhoneLocal: '+41 58 280 30 00',
       claimsPhoneAbroad: '+41 58 280 30 00',
       defaultRole: 'primary_auto',
+      badge: { code: 'HE', accent: '#B91C1C' },
     },
     {
       id: 'ch-zurich',
@@ -72,6 +86,7 @@ export const INSURER_PRESETS_BY_COUNTRY: Record<CountryCode, readonly InsurerPre
       claimsPhoneLocal: '0800 80 80 80',
       claimsPhoneAbroad: '+41 44 628 98 98',
       defaultRole: 'primary_auto',
+      badge: { code: 'ZH', accent: '#0284C7' },
     },
     {
       id: 'ch-allianz',
@@ -81,6 +96,7 @@ export const INSURER_PRESETS_BY_COUNTRY: Record<CountryCode, readonly InsurerPre
       claimsPhoneLocal: '0800 22 33 44',
       claimsPhoneAbroad: '+41 43 311 99 11',
       defaultRole: 'primary_auto',
+      badge: { code: 'AL', accent: '#0369A1' },
     },
     {
       id: 'ch-vaudoise',
@@ -90,6 +106,7 @@ export const INSURER_PRESETS_BY_COUNTRY: Record<CountryCode, readonly InsurerPre
       claimsPhoneLocal: '0800 811 911',
       claimsPhoneAbroad: '+41 21 618 88 88',
       defaultRole: 'primary_auto',
+      badge: { code: 'VA', accent: '#15803D' },
     },
     {
       id: 'ch-generali',
@@ -99,6 +116,7 @@ export const INSURER_PRESETS_BY_COUNTRY: Record<CountryCode, readonly InsurerPre
       claimsPhoneLocal: '0800 881 882',
       claimsPhoneAbroad: '+41 58 472 00 00',
       defaultRole: 'primary_auto',
+      badge: { code: 'GE', accent: '#991B1B' },
     },
     {
       id: 'ch-tcs',
@@ -108,6 +126,7 @@ export const INSURER_PRESETS_BY_COUNTRY: Record<CountryCode, readonly InsurerPre
       claimsPhoneLocal: '0800 140 140',
       claimsPhoneAbroad: '+41 58 827 22 20',
       defaultRole: 'roadside',
+      badge: { code: 'TCS', accent: '#CA8A04' },
     },
     {
       id: 'ch-elvia',
@@ -117,6 +136,7 @@ export const INSURER_PRESETS_BY_COUNTRY: Record<CountryCode, readonly InsurerPre
       claimsPhoneLocal: '0800 996 996',
       claimsPhoneAbroad: '+41 43 311 99 11',
       defaultRole: 'primary_auto',
+      badge: { code: 'EL', accent: '#0D9488' },
     },
     {
       id: 'ch-simpego',
@@ -126,6 +146,7 @@ export const INSURER_PRESETS_BY_COUNTRY: Record<CountryCode, readonly InsurerPre
       claimsPhoneLocal: '+41 58 521 11 11',
       claimsPhoneAbroad: '+41 58 521 11 11',
       defaultRole: 'primary_auto',
+      badge: { code: 'SI', accent: '#7C3AED' },
     },
   ],
   FR: [
@@ -137,6 +158,7 @@ export const INSURER_PRESETS_BY_COUNTRY: Record<CountryCode, readonly InsurerPre
       claimsPhoneLocal: '01 55 92 26 92',
       claimsPhoneAbroad: '+33 1 55 92 26 92',
       defaultRole: 'primary_auto',
+      badge: { code: 'AXA', accent: '#1D4ED8' },
     },
     {
       id: 'fr-maif',
@@ -146,6 +168,7 @@ export const INSURER_PRESETS_BY_COUNTRY: Record<CountryCode, readonly InsurerPre
       claimsPhoneLocal: '0800 87 58 75',
       claimsPhoneAbroad: '+33 5 49 77 47 78',
       defaultRole: 'primary_auto',
+      badge: { code: 'MA', accent: '#DC2626' },
     },
     {
       id: 'fr-macif',
@@ -155,6 +178,7 @@ export const INSURER_PRESETS_BY_COUNTRY: Record<CountryCode, readonly InsurerPre
       claimsPhoneLocal: '0800 774 774',
       claimsPhoneAbroad: '+33 5 49 77 47 74',
       defaultRole: 'primary_auto',
+      badge: { code: 'MC', accent: '#16A34A' },
     },
     {
       id: 'fr-allianz',
@@ -164,6 +188,7 @@ export const INSURER_PRESETS_BY_COUNTRY: Record<CountryCode, readonly InsurerPre
       claimsPhoneLocal: '0800 10 31 05',
       claimsPhoneAbroad: '+33 1 40 25 58 86',
       defaultRole: 'primary_auto',
+      badge: { code: 'AL', accent: '#0369A1' },
     },
     {
       id: 'fr-gmf',
@@ -173,6 +198,7 @@ export const INSURER_PRESETS_BY_COUNTRY: Record<CountryCode, readonly InsurerPre
       claimsPhoneLocal: '0800 00 12 13',
       claimsPhoneAbroad: '+33 1 47 11 12 13',
       defaultRole: 'primary_auto',
+      badge: { code: 'GMF', accent: '#059669' },
     },
     {
       id: 'fr-matmut',
@@ -182,6 +208,7 @@ export const INSURER_PRESETS_BY_COUNTRY: Record<CountryCode, readonly InsurerPre
       claimsPhoneLocal: '0800 30 20 30',
       claimsPhoneAbroad: '+33 5 49 34 83 47',
       defaultRole: 'primary_auto',
+      badge: { code: 'MM', accent: '#2563EB' },
     },
     {
       id: 'fr-groupama',
@@ -191,6 +218,7 @@ export const INSURER_PRESETS_BY_COUNTRY: Record<CountryCode, readonly InsurerPre
       claimsPhoneLocal: '+33 1 45 16 66 66',
       claimsPhoneAbroad: '+33 1 45 16 66 66',
       defaultRole: 'primary_auto',
+      badge: { code: 'GR', accent: '#15803D' },
     },
     {
       id: 'fr-direct-assurance',
@@ -200,6 +228,7 @@ export const INSURER_PRESETS_BY_COUNTRY: Record<CountryCode, readonly InsurerPre
       claimsPhoneLocal: '01 55 92 27 20',
       claimsPhoneAbroad: '+33 1 55 92 27 20',
       defaultRole: 'primary_auto',
+      badge: { code: 'DA', accent: '#EA580C' },
     },
     {
       id: 'fr-maaf',
@@ -209,6 +238,7 @@ export const INSURER_PRESETS_BY_COUNTRY: Record<CountryCode, readonly InsurerPre
       claimsPhoneLocal: '0800 16 17 18',
       claimsPhoneAbroad: '+33 5 49 16 17 18',
       defaultRole: 'primary_auto',
+      badge: { code: 'MF', accent: '#0284C7' },
     },
   ],
   DE: [
@@ -220,6 +250,7 @@ export const INSURER_PRESETS_BY_COUNTRY: Record<CountryCode, readonly InsurerPre
       claimsPhoneLocal: '09561 96 108',
       claimsPhoneAbroad: '+49 69 6655566',
       defaultRole: 'primary_auto',
+      badge: { code: 'HUK', accent: '#D97706' },
     },
     {
       id: 'de-allianz',
@@ -229,6 +260,7 @@ export const INSURER_PRESETS_BY_COUNTRY: Record<CountryCode, readonly InsurerPre
       claimsPhoneLocal: '0800 11 22 33 44',
       claimsPhoneAbroad: '+49 89 3800 0',
       defaultRole: 'primary_auto',
+      badge: { code: 'AL', accent: '#0369A1' },
     },
     {
       id: 'de-adac',
@@ -238,6 +270,7 @@ export const INSURER_PRESETS_BY_COUNTRY: Record<CountryCode, readonly InsurerPre
       claimsPhoneLocal: '22 22 22',
       claimsPhoneAbroad: '+49 89 22 22 22',
       defaultRole: 'roadside',
+      badge: { code: 'ADA', accent: '#CA8A04' },
     },
   ],
   IT: [
@@ -249,6 +282,7 @@ export const INSURER_PRESETS_BY_COUNTRY: Record<CountryCode, readonly InsurerPre
       claimsPhoneLocal: '800 279 279',
       claimsPhoneAbroad: '+39 011 6523200',
       defaultRole: 'primary_auto',
+      badge: { code: 'US', accent: '#1D4ED8' },
     },
     {
       id: 'it-generali',
@@ -258,6 +292,7 @@ export const INSURER_PRESETS_BY_COUNTRY: Record<CountryCode, readonly InsurerPre
       claimsPhoneLocal: '800 880 880',
       claimsPhoneAbroad: '+39 02 82951155',
       defaultRole: 'primary_auto',
+      badge: { code: 'GE', accent: '#991B1B' },
     },
     {
       id: 'it-allianz',
@@ -267,6 +302,7 @@ export const INSURER_PRESETS_BY_COUNTRY: Record<CountryCode, readonly InsurerPre
       claimsPhoneLocal: '800 68 68 68',
       claimsPhoneAbroad: '+39 02 26 60 9133',
       defaultRole: 'primary_auto',
+      badge: { code: 'AL', accent: '#0369A1' },
     },
   ],
   AT: [
@@ -278,6 +314,7 @@ export const INSURER_PRESETS_BY_COUNTRY: Record<CountryCode, readonly InsurerPre
       claimsPhoneLocal: '+43 50 677 670',
       claimsPhoneAbroad: '+43 50 677 670',
       defaultRole: 'primary_auto',
+      badge: { code: 'UQ', accent: '#0284C7' },
     },
     {
       id: 'at-wiener',
@@ -287,6 +324,7 @@ export const INSURER_PRESETS_BY_COUNTRY: Record<CountryCode, readonly InsurerPre
       claimsPhoneLocal: '+43 50 350 355',
       claimsPhoneAbroad: '+43 50 350 355',
       defaultRole: 'primary_auto',
+      badge: { code: 'WS', accent: '#2563EB' },
     },
     {
       id: 'at-allianz',
@@ -296,6 +334,7 @@ export const INSURER_PRESETS_BY_COUNTRY: Record<CountryCode, readonly InsurerPre
       claimsPhoneLocal: '05 9009 9009',
       claimsPhoneAbroad: '+43 5 9009 9009',
       defaultRole: 'primary_auto',
+      badge: { code: 'AL', accent: '#0369A1' },
     },
   ],
   BE: [
@@ -307,6 +346,7 @@ export const INSURER_PRESETS_BY_COUNTRY: Record<CountryCode, readonly InsurerPre
       claimsPhoneLocal: '+32 4 220 30 40',
       claimsPhoneAbroad: '+32 4 220 30 40',
       defaultRole: 'primary_auto',
+      badge: { code: 'ET', accent: '#D97706' },
     },
     {
       id: 'be-ag',
@@ -316,6 +356,7 @@ export const INSURER_PRESETS_BY_COUNTRY: Record<CountryCode, readonly InsurerPre
       claimsPhoneLocal: '0800 55 505',
       claimsPhoneAbroad: '+32 78 055 505',
       defaultRole: 'primary_auto',
+      badge: { code: 'AG', accent: '#059669' },
     },
     {
       id: 'be-axa',
@@ -325,6 +366,7 @@ export const INSURER_PRESETS_BY_COUNTRY: Record<CountryCode, readonly InsurerPre
       claimsPhoneLocal: '+32 2 550 05 55',
       claimsPhoneAbroad: '+32 2 550 05 55',
       defaultRole: 'primary_auto',
+      badge: { code: 'AXA', accent: '#1D4ED8' },
     },
   ],
   LU: [
@@ -336,6 +378,7 @@ export const INSURER_PRESETS_BY_COUNTRY: Record<CountryCode, readonly InsurerPre
       claimsPhoneLocal: '+352 437 43 123',
       claimsPhoneAbroad: '+352 437 43 123',
       defaultRole: 'primary_auto',
+      badge: { code: 'FO', accent: '#0284C7' },
     },
     {
       id: 'lu-lalux',
@@ -345,6 +388,7 @@ export const INSURER_PRESETS_BY_COUNTRY: Record<CountryCode, readonly InsurerPre
       claimsPhoneLocal: '+352 44 88 88',
       claimsPhoneAbroad: '+352 44 88 88',
       defaultRole: 'primary_auto',
+      badge: { code: 'LX', accent: '#DC2626' },
     },
     {
       id: 'lu-axa',
@@ -354,6 +398,7 @@ export const INSURER_PRESETS_BY_COUNTRY: Record<CountryCode, readonly InsurerPre
       claimsPhoneLocal: '+352 45 30 55',
       claimsPhoneAbroad: '+352 45 30 55',
       defaultRole: 'primary_auto',
+      badge: { code: 'AXA', accent: '#1D4ED8' },
     },
   ],
   EU_OTHER: [],
@@ -419,7 +464,7 @@ function aliasMatches(normalizedHaystack: string, alias: string): boolean {
 }
 
 /**
- * Matches an insurer name (e.g. from user selection or AI extraction) against
+ * Matches an insurer name (e.g. from user selection or extraction) against
  * the country's preloaded directory first, then fallback countries.
  */
 export function findInsurerPresetByName(
@@ -468,7 +513,6 @@ export function detectInsurerPresetInText(
       ]
     : Object.values(INSURER_PRESETS_BY_COUNTRY);
 
-  // Prefer matching inside document text first, then filename
   for (const list of orderedGroups) {
     for (const preset of list) {
       if (preset.aliases.some((a) => aliasMatches(normText, a))) {

@@ -11,6 +11,7 @@ import {
   emptyField,
   extractEmail,
   extractPhones,
+  isLikelyLicensePlate,
   makeField,
   parseAmount,
   parseFlexibleDate,
@@ -357,7 +358,11 @@ function computeMedian(values: number[]): number | null {
  */
 export function parseFinancingContract(
   ocr: DocumentOcrResult,
-  options?: { countryCode?: CountryCode; filename?: string }
+  options?: {
+    countryCode?: CountryCode;
+    filename?: string;
+    knownPlateNumber?: string;
+  }
 ): FinancingContractExtraction {
   const fullText = ocr.pages.map((p) => p.rawText).join('\n');
   const matchedLenderPreset = detectLenderPresetInText(
@@ -427,10 +432,21 @@ export function parseFinancingContract(
 
       if (!contractNumber.value) {
         const m = line.match(
-          /(?:n[°o]\s*(?:de\s*)?(?:contrat|leasing|dossier)|contrat\s*n[°o]|vertrags-?nr\.?|contract\s*(?:no|number))\s*[:.]?\s*([A-Z0-9'’\-/ ]{4,32})/i
+          /(?:n[°o]\s*(?:de\s*)?(?:contrat|leasing|dossier)|contrat\s*n[°o]|vertrags-?nr\.?|contract\s*(?:no|number))\s*[:.]?\s*([^\n]+)/i
         );
         if (m?.[1]) {
-          contractNumber = makeField(m[1].trim(), 0.93, page.pageNumber, line);
+          const firstCol = m[1].split(/\s{2,}|[|;\t]/)[0]?.trim() ?? '';
+          const tokenMatch = firstCol.match(
+            /^([A-Z0-9'’\-/.]+(?:[ -][A-Z0-9'’\-/.]+){0,3})/i
+          );
+          const candidate = tokenMatch?.[1]?.trim() ?? '';
+          if (
+            candidate.length >= 4 &&
+            /\d/.test(candidate) &&
+            !isLikelyLicensePlate(candidate, options?.knownPlateNumber)
+          ) {
+            contractNumber = makeField(candidate, 0.93, page.pageNumber, line);
+          }
         }
       }
 

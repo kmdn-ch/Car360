@@ -11,6 +11,7 @@ import {
   evaluateIncidentDecision,
   type IncidentScenario,
 } from '../../domain/engines';
+import { BrandBadge } from '../../shared/components/BrandBadge';
 import {
   cardClass,
   inputClass,
@@ -267,13 +268,20 @@ export const IncidentGuideView: React.FC = () => {
           {decision.recommendedOption ? (
             <>
               <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <h3 className="font-display text-base font-semibold truncate">
-                    {decision.recommendedOption.insurerName}
-                  </h3>
-                  <p className="text-xs text-[#60A5FA] font-medium mt-0.5">
-                    {decision.recommendedOption.coverageLabel}
-                  </p>
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <BrandBadge
+                    kind="insurer"
+                    name={decision.recommendedOption.insurerName}
+                    countryCode={countryCode}
+                  />
+                  <div className="min-w-0">
+                    <h3 className="font-display text-base font-semibold truncate">
+                      {decision.recommendedOption.insurerName}
+                    </h3>
+                    <p className="text-xs text-[#60A5FA] font-medium mt-0.5">
+                      {decision.recommendedOption.coverageLabel}
+                    </p>
+                  </div>
                 </div>
                 <div className="text-right shrink-0">
                   <div className="text-[10px] uppercase text-slate-500">

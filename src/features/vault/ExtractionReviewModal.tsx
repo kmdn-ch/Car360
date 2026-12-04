@@ -20,6 +20,7 @@ import type {
   WarrantyExtraction,
 } from '../../domain/schemas';
 import type { AnyExtractionEnvelope, DocumentOcrResult } from '../../intelligence';
+import { BrandBadge } from '../../shared/components/BrandBadge';
 import {
   Field,
   inputClass,
@@ -168,19 +169,27 @@ export const ExtractionReviewModal: React.FC<ExtractionReviewModalProps> = ({
             )}
             <div>
               <Field label={t('insurance.form.insurerName')}>
-                <input
-                  type="text"
-                  className={inputClass}
-                  value={p.insurerName.value ?? ''}
-                  onChange={(e) =>
-                    updateIns({
-                      insurerName: {
-                        ...p.insurerName,
-                        value: e.target.value || null,
-                      },
-                    })
-                  }
-                />
+                <div className="flex items-center gap-2">
+                  <BrandBadge
+                    kind="insurer"
+                    name={p.insurerName.value}
+                    countryCode={countryCode}
+                    size="sm"
+                  />
+                  <input
+                    type="text"
+                    className={inputClass}
+                    value={p.insurerName.value ?? ''}
+                    onChange={(e) =>
+                      updateIns({
+                        insurerName: {
+                          ...p.insurerName,
+                          value: e.target.value || null,
+                        },
+                      })
+                    }
+                  />
+                </div>
               </Field>
               <ConfidenceLine
                 confidence={p.insurerName.confidence}
@@ -353,19 +362,27 @@ export const ExtractionReviewModal: React.FC<ExtractionReviewModalProps> = ({
             )}
             <div className="grid grid-cols-2 gap-2.5">
               <Field label={t('financing.lender')}>
-                <input
-                  type="text"
-                  className={inputClass}
-                  value={p.lenderName.value ?? ''}
-                  onChange={(e) =>
-                    updateFin({
-                      lenderName: {
-                        ...p.lenderName,
-                        value: e.target.value || null,
-                      },
-                    })
-                  }
-                />
+                <div className="flex items-center gap-2">
+                  <BrandBadge
+                    kind="lender"
+                    name={p.lenderName.value}
+                    countryCode={countryCode}
+                    size="sm"
+                  />
+                  <input
+                    type="text"
+                    className={inputClass}
+                    value={p.lenderName.value ?? ''}
+                    onChange={(e) =>
+                      updateFin({
+                        lenderName: {
+                          ...p.lenderName,
+                          value: e.target.value || null,
+                        },
+                      })
+                    }
+                  />
+                </div>
               </Field>
               <Field label={t('financing.contractNumber')}>
                 <input
@@ -542,16 +559,19 @@ export const ExtractionReviewModal: React.FC<ExtractionReviewModalProps> = ({
         return (
           <div className="grid grid-cols-2 gap-2.5">
             <Field label={t('onboarding.makeLabel')}>
-              <input
-                type="text"
-                className={inputClass}
-                value={p.make.value ?? ''}
-                onChange={(e) =>
-                  updateReg({
-                    make: { ...p.make, value: e.target.value || null },
-                  })
-                }
-              />
+              <div className="flex items-center gap-2">
+                <BrandBadge kind="vehicle" name={p.make.value} size="sm" />
+                <input
+                  type="text"
+                  className={inputClass}
+                  value={p.make.value ?? ''}
+                  onChange={(e) =>
+                    updateReg({
+                      make: { ...p.make, value: e.target.value || null },
+                    })
+                  }
+                />
+              </div>
             </Field>
             <Field label={t('onboarding.modelLabel')}>
               <input

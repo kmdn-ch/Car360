@@ -207,6 +207,53 @@ export function extractVin(text: string): string | null {
 const SWISS_CANTONS =
   'AG|AI|AR|BE|BL|BS|FR|GE|GL|GR|JU|LU|NE|NW|OW|SG|SH|SO|SZ|TG|TI|UR|VD|VS|ZG|ZH';
 
+const SWISS_PLATE_EXACT_RE = new RegExp(
+  `^(?:${SWISS_CANTONS})[\\s-]?\\d{1,3}(?:\\s?\\d{3})?$`,
+  'i'
+);
+const SWISS_PLATE_PLAIN_RE = new RegExp(
+  `^(?:${SWISS_CANTONS})[\\s-]?\\d{1,6}$`,
+  'i'
+);
+const FR_IT_PLATE_EXACT_RE = /^[A-Z]{2}[\s-]?\d{3}[\s-]?[A-Z]{2}$/i;
+const DE_PLATE_EXACT_RE = /^[A-ZÄÖÜ]{1,3}[\s-][A-Z]{1,2}[\s-]?\d{1,4}[EH]?$/i;
+const BE_PLATE_EXACT_RE = /^[1-9]-[A-Z]{3}-\d{3}$/i;
+const LU_PLATE_EXACT_RE = /^[A-Z]{2}[\s-]?\d{4}$/i;
+
+export function normalizePlateToken(value: string): string {
+  return value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+/**
+ * Returns true if a candidate identifier looks like a Swiss or European vehicle
+ * license plate (or matches the active vehicle's known plate), so insurance policy
+ * numbers and financing contract numbers NEVER confuse a license plate with a policy ID.
+ */
+export function isLikelyLicensePlate(
+  candidate: string,
+  knownPlateNumber?: string
+): boolean {
+  const trimmed = candidate.trim().replace(/\s+/g, ' ');
+  if (!trimmed) return false;
+
+  if (knownPlateNumber) {
+    const normCand = normalizePlateToken(trimmed);
+    const normKnown = normalizePlateToken(knownPlateNumber);
+    if (normKnown.length >= 4 && normCand === normKnown) {
+      return true;
+    }
+  }
+
+  return (
+    SWISS_PLATE_EXACT_RE.test(trimmed) ||
+    SWISS_PLATE_PLAIN_RE.test(trimmed) ||
+    FR_IT_PLATE_EXACT_RE.test(trimmed) ||
+    DE_PLATE_EXACT_RE.test(trimmed) ||
+    BE_PLATE_EXACT_RE.test(trimmed) ||
+    LU_PLATE_EXACT_RE.test(trimmed)
+  );
+}
+
 export function extractPlateNumber(text: string): string | null {
   // Labeled plate line first (longer/specific EU patterns before shorter CH pattern)
   const labeled = text.match(
