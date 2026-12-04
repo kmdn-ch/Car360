@@ -28,6 +28,7 @@ export interface ExtractionEnvelope<TPayload> {
   detectedKind: DocumentKind;
   detectedLanguage: 'fr' | 'de' | 'it' | 'en' | 'unknown';
   engineUsed: ExtractionEngineKind;
+  classificationConfidence?: number;
   extractedAt: string;
   warnings: string[];
   payload: TPayload;

@@ -1178,6 +1178,19 @@ export const ExtractionReviewModal: React.FC<ExtractionReviewModalProps> = ({
                       total: templateCompletion.totalCount,
                     })}
                   </span>
+                  {draft.classificationConfidence !== undefined && (
+                    <span
+                      className={`shrink-0 rounded-[4px] px-1.5 py-0.5 text-[10px] font-medium tabular-nums ${
+                        draft.classificationConfidence >= 0.75
+                          ? 'bg-emerald-500/15 text-emerald-300'
+                          : 'bg-amber-500/15 text-amber-300'
+                      }`}
+                    >
+                      {t('vault.templates.assumptionConfidence', {
+                        pct: Math.round(draft.classificationConfidence * 100),
+                      })}
+                    </span>
+                  )}
                 </div>
                 {templateCompletion.missingLabelKeys.length > 0 && (
                   <div className="text-[10px] text-amber-300/90 leading-relaxed">

@@ -476,6 +476,7 @@
       "insurance_policy": "Template Contrat d'assurance",
       "warranty_certificate": "Template Garantie",
       "completionBadge": "{{title}} · {{matched}}/{{total}} champs clés",
+      "assumptionConfidence": "{{pct}} % de certitude",
       "missingPrefix": "À vérifier"
     },
     "review": {

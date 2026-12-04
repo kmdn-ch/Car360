@@ -1,4 +1,7 @@
-import { splitKnownVehicleMakeAndModel } from '../../domain/presets/vehicles';
+import {
+  getVehicleMakePresets,
+  splitKnownVehicleMakeAndModel,
+} from '../../domain/presets/vehicles';
 import type { FuelType, VehicleRegistrationExtraction } from '../../domain/schemas';
 import { findValueInPdfTables } from '../documentTemplates';
 import {
@@ -125,15 +128,75 @@ function parsePowerKwValue(raw: string): number | null {
 
 function extractMostRecentDate(raw: string): string | null {
   const dateMatches =
-    raw.match(/\b(?:\d{4}-\d{2}-\d{2}|\d{1,2}[./-]\d{1,2}[./-]\d{4})\b/g) ?? [];
+    raw.match(
+      /\b(?:\d{4}\s*-\s*\d{2}\s*-\s*\d{2}|\d{1,2}\s*[./-]\s*\d{1,2}\s*[./-]\s*\d{2,4})\b/g
+    ) ?? [];
   const parsed: string[] = [];
   for (const token of dateMatches) {
-    const iso = parseFlexibleDate(token);
+    const iso = parseFlexibleDate(token, true);
     if (iso) parsed.push(iso);
   }
-  if (parsed.length === 0) return parseFlexibleDate(raw);
+  if (parsed.length === 0) return parseFlexibleDate(raw, true);
   parsed.sort();
   return parsed[parsed.length - 1] ?? null;
+}
+
+const STANDALONE_VEHICLE_GENRE_RE =
+  /\b(voiture\s+de\s+tourisme|voiture\s+de\s+livraison|voiture\s+automobile(?:\s+l[ée]g[èe]re|\s+lourde)?|personenwagen|lieferwagen|autovettura|motocycle|quadricycle|fourgon(?:nette)?|camionnette|camping[- ]car)\b/i;
+
+const STANDALONE_COLOR_LINE_RE =
+  /^(?:26\s+)?(noir|blanc(?:he)?|gris(?:e)?|argent(?:[ée]e?)?|bleu(?:e)?|rouge|vert(?:e)?|jaune|orange|brun(?:e)?|beige|violet(?:te)?|bordeaux|anthracite|dor[ée]e?|ivoire|champagne|schwarz|weiss|weiß|grau|silber|blau|rot|gr[üu]n|gelb|braun|violett|nero|bianco|grigio|argento|blu|rosso|verde)(?:\s+(?:m[ée]tallis[ée]e?|m[ée]t\.?|fonc[ée]e?|clair(?:e)?|mat(?:e)?|nacr[ée]e?|dunkel|hell|metallic))?$/i;
+
+function detectKnownMakeOnUnlabeledLine(
+  line: string
+): { make: string; model?: string } | null {
+  // Skip lines that clearly describe addresses, insurers, cantons, or legal prose
+  if (
+    /(?:assurance|versicherung|canton|service\s+des\s+automobiles|office\s+de\s+la\s+circulation|rue|avenue|route|strasse|chemin|ch-|www\.|http|@)/i.test(
+      line
+    )
+  ) {
+    return null;
+  }
+  const cleaned = cleanColumnFragment(line)
+    .replace(/^(?:21|D\.1)\s*[:.-]?\s*/i, '')
+    .trim();
+  if (cleaned.length < 2 || cleaned.length > 70) return null;
+
+  // 1. Direct prefix match ("VOLKSWAGEN GOLF 1.5 TSI", "Mercedes-Benz Classe C")
+  const direct = splitKnownVehicleMakeAndModel(cleaned);
+  if (direct) {
+    return {
+      make: direct.make,
+      model: direct.model || undefined,
+    };
+  }
+
+  // 2. Make embedded after a short OCR prefix token (e.g. "2l VOLKSWAGEN GOLF")
+  const normalizedLine = cleaned
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+  for (const preset of getVehicleMakePresets()) {
+    const normMake = preset.make
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+    const escaped = normMake.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const re = new RegExp(`(?<![a-z0-9])${escaped}(?![a-z0-9])`, 'i');
+    const m = normalizedLine.match(re);
+    if (m && m.index !== undefined && m.index <= 12) {
+      const rest = cleaned
+        .slice(m.index + normMake.length)
+        .replace(/^[\s:/,-]+/, '')
+        .trim();
+      return {
+        make: preset.make,
+        model: rest.length >= 2 ? rest : undefined,
+      };
+    }
+  }
+  return null;
 }
 
 function extractMakeAndModelFromCombined(
@@ -257,6 +320,7 @@ export function parseVehicleRegistration(
     for (let idx = 0; idx < lines.length; idx += 1) {
       const trimmed = lines[idx] ?? '';
       const nextLine = lines[idx + 1] ?? '';
+      const nextNextLine = lines[idx + 2] ?? '';
       if (!trimmed) continue;
 
       if (!plateNumber.value) {
@@ -395,17 +459,18 @@ export function parseVehicleRegistration(
         }
       }
 
-      // First registration date (EU code B or CH field 36)
+      // First registration date (EU code B or CH field 36 — supports DD.MM.YYYY & DD.MM.YY)
       if (!firstRegistrationDate.value) {
         if (
-          /(?:1[èe]re\s+mise\s+en\s+circulation|1\.?\s*inverkehrsetzung|erste\s+inverkehrsetzung|prima\s+messa\s+in\s+circolazione|champ\s*36|\b36\b|^\s*B[.:]?\s)/i.test(
+          /(?:1[èe]re\s+mise\s+en\s+circulation|1\.?\s*inverkehrsetzung|erste\s+inverkehrsetzung|prima\s+messa\s+in\s+circolazione|mise\s+en\s+circ|champ\s*36|^\s*36\b|^\s*B[.:]?\s)/i.test(
             trimmed
           ) ||
           /^B[.:]?$/i.test(trimmed)
         ) {
           const d =
-            parseFlexibleDate(trimmed) ??
-            (nextLine ? parseFlexibleDate(nextLine) : null);
+            parseFlexibleDate(trimmed, true) ??
+            (nextLine ? parseFlexibleDate(nextLine, true) : null) ??
+            (nextNextLine ? parseFlexibleDate(nextNextLine, true) : null);
           if (d) {
             firstRegistrationDate = makeField(d, 0.93, page.pageNumber, trimmed);
           }
@@ -421,7 +486,8 @@ export function parseVehicleRegistration(
         ) {
           const d =
             extractMostRecentDate(trimmed) ??
-            (nextLine ? extractMostRecentDate(nextLine) : null);
+            (nextLine ? extractMostRecentDate(nextLine) : null) ??
+            (nextNextLine ? extractMostRecentDate(nextNextLine) : null);
           if (d) {
             lastInspectionDate = makeField(d, 0.91, page.pageNumber, trimmed);
           }
@@ -467,17 +533,20 @@ export function parseVehicleRegistration(
       // Gross total weight in kg (CH field 33 Poids total / Gesamtgewicht / EU F.1 / F.2 / PTAC)
       if (!grossWeightKg.value) {
         const isTotalWeightLine =
-          /(?:poids\s+total|gesamtgewicht|peso\s+totale|champ\s*33|^\s*33\b|\bF\.2\b|\bF\.1\b|\bptac\b|masse\s+(?:en\s+charge\s+)?maximale)/i.test(
+          /(?:poids\s+total|polds\s+total|gesamtgewicht|peso\s+totale|champ\s*33|^\s*33\b|\bF\.2\b|\bF\.1\b|\bptac\b|masse\s+(?:en\s+charge\s+)?maximale)/i.test(
             trimmed
           ) && !/poids\s+[àa]\s+vide|leergewicht|charge\s+utile|nutzlast/i.test(trimmed);
         if (isTotalWeightLine) {
           const afterLabel = trimmed.replace(
-            /^.*?(?:poids\s+total|gesamtgewicht|peso\s+totale|champ\s*33|^\s*33\b|\bF\.2\b|\bF\.1\b|\bptac\b|masse\s+(?:en\s+charge\s+)?maximale)\s*(?:\(?\s*kg\s*\)?)?\s*[:.]?\s*/i,
+            /^.*?(?:poids\s+total|polds\s+total|gesamtgewicht|peso\s+totale|champ\s*33|^\s*33\b|\bF\.2\b|\bF\.1\b|\bptac\b|masse\s+(?:en\s+charge\s+)?maximale)\s*(?:\(?\s*kg\s*\)?)?\s*[:.]?\s*/i,
             ''
           );
           const w =
             parseGrossWeightKg(afterLabel) ??
-            (nextLine ? parseGrossWeightKg(nextLine) : null);
+            (nextLine ? parseGrossWeightKg(nextLine) : null) ??
+            (nextNextLine && /^(?:kg|total)$/i.test(nextLine)
+              ? parseGrossWeightKg(nextNextLine)
+              : null);
           if (w !== null) {
             grossWeightKg = makeField(w, 0.91, page.pageNumber, trimmed);
           }
@@ -487,17 +556,20 @@ export function parseVehicleRegistration(
       // Number of seats (CH field 27 Places / Plätze / EU S.1)
       if (!seatsCount.value) {
         const isSeatsLine =
-          /(?:nombre\s+de\s+places|places\s+assises|(?:^|\b)(?:27\s+)?places\b|pl[äa]tze|posti|champ\s*27|^\s*27\b|\bS\.1\b)/i.test(
+          /(?:nombre\s+de\s+places|places\s+assises|(?:^|\b)(?:27\s+)?places?\b|pl[äa]tze|posti|champ\s*27|^\s*27\b|\bS\.1\b)/i.test(
             trimmed
           ) && !/stationnement|parking/i.test(trimmed);
         if (isSeatsLine) {
           const afterLabel = trimmed.replace(
-            /^.*?(?:nombre\s+de\s+places|places\s+assises|(?:27\s+)?places|pl[äa]tze|posti|champ\s*27|^\s*27\b|\bS\.1\b)\s*(?:total(?:es)?)?\s*[:.]?\s*/i,
+            /^.*?(?:nombre\s+de\s+places|places\s+assises|(?:27\s+)?places?|pl[äa]tze|posti|champ\s*27|^\s*27\b|\bS\.1\b)\s*(?:total(?:es)?)?\s*[:.]?\s*/i,
             ''
           );
           const seats =
             parseSeatsCount(afterLabel) ??
-            (nextLine ? parseSeatsCount(nextLine) : null);
+            (nextLine ? parseSeatsCount(nextLine) : null) ??
+            (nextNextLine && /^(?:total|avant|devant)$/i.test(nextLine)
+              ? parseSeatsCount(nextNextLine)
+              : null);
           if (seats !== null) {
             seatsCount = makeField(seats, 0.9, page.pageNumber, trimmed);
           }
@@ -592,6 +664,62 @@ export function parseVehicleRegistration(
           if (val !== null) {
             displacementCc = makeField(val, 0.85, page.pageNumber, trimmed);
           }
+        }
+      }
+    }
+  }
+
+  // Unlabeled OCR-resilient fallbacks (critical when smartphone OCR drops faint grey Swiss Permis labels)
+  for (const page of ocr.pages) {
+    const lines = page.rawText
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+
+    for (const line of lines) {
+      if (!make.value) {
+        const detected = detectKnownMakeOnUnlabeledLine(line);
+        if (detected) {
+          make = makeField(detected.make, 0.84, page.pageNumber, line);
+          if (!model.value && detected.model) {
+            model = makeField(detected.model, 0.8, page.pageNumber, line);
+          }
+        }
+      }
+
+      if (!vehicleType.value) {
+        const genreMatch = line.match(STANDALONE_VEHICLE_GENRE_RE);
+        if (genreMatch?.[1]) {
+          vehicleType = makeField(
+            genreMatch[1].trim(),
+            0.84,
+            page.pageNumber,
+            line
+          );
+        }
+      }
+
+      if (!registrationSerial.value) {
+        // Swiss Stammnummer format "123.456.789" is highly distinctive even without its field 18 label
+        const dottedMatricule = line.match(/\b(\d{3}\.\d{3}\.\d{3})\b/);
+        if (
+          dottedMatricule?.[1] &&
+          isValidRegistrationSerial(dottedMatricule[1], plateNumber.value)
+        ) {
+          registrationSerial = makeField(
+            dottedMatricule[1],
+            0.85,
+            page.pageNumber,
+            line
+          );
+        }
+      }
+
+      if (!color.value) {
+        const colorMatch = line.match(STANDALONE_COLOR_LINE_RE);
+        if (colorMatch?.[0]) {
+          const cleanCol = colorMatch[0].replace(/^26\s+/, '').trim();
+          color = makeField(cleanCol, 0.78, page.pageNumber, line);
         }
       }
     }

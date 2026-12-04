@@ -10,6 +10,7 @@ import {
   ExtractionPipeline,
   applyValidatedExtractionToGarage,
   buildOcrResultFromPages,
+  classifyDocumentByTemplateAssumptions,
   evaluateTemplateCompletion,
 } from '../../src/intelligence';
 
@@ -182,5 +183,82 @@ describe('Dedicated extraction templates (Carte grise, Assurance, Garantie)', ()
     expect(warranty?.startDate).toBe('2025-03-01');
     expect(warranty?.claimsPhone).toBe('+41 44 555 22 11');
     expect(warranty?.claimsProcedure).toContain('avant toute réparation');
+  });
+
+  it('classifies a headerless, OCR-noisy registration photo (IMG_4821.jpg) as vehicle_registration by field assumptions with high confidence', async () => {
+    // No "Permis de circulation" or "Carte grise" title, generic camera filename, star-wrapped spaced VIN, short Swiss dates, missing field labels
+    const messyPhotoOcr = `
+      VD 998877
+      456.789.012
+      Voiture de tourisme
+      AUDI Q3 35 TFSI
+      *WAU ZZZ F3X M1 123456*
+      gris métallisé
+      27 5
+      33 2'150
+      36 14.03.23
+      37 1'498
+      39 08.04.25
+      76 110
+    `;
+
+    const ocrResult = buildOcrResultFromPages([messyPhotoOcr], 'wasm_ocr');
+    const assumption = classifyDocumentByTemplateAssumptions({
+      ocrResult,
+      countryCode: 'CH',
+      filename: 'IMG_4821.jpg',
+    });
+
+    expect(assumption.bestKind).toBe('vehicle_registration');
+    expect(assumption.confidence).toBeGreaterThanOrEqual(0.85);
+
+    const pipeline = new ExtractionPipeline();
+    const res = await pipeline.analyzeOcrResult({
+      documentId: 'doc-headerless-reg',
+      countryCode: 'CH',
+      filename: 'IMG_4821.jpg',
+      ocrResult,
+    });
+    expect(res.envelope.detectedKind).toBe('vehicle_registration');
+    expect(res.envelope.classificationConfidence).toBeGreaterThanOrEqual(0.85);
+    const p = res.envelope.payload as VehicleRegistrationExtraction;
+    expect(p.plateNumber.value).toBe('VD 998877');
+    expect(p.registrationSerial.value).toBe('456.789.012');
+    expect(p.vehicleType.value).toBe('Voiture de tourisme');
+    expect(p.make.value).toBe('Audi');
+    expect(p.model.value).toBe('Q3 35 TFSI');
+    expect(p.vin.value).toBe('WAUZZZF3XM1123456');
+    expect(p.color.value).toBe('gris métallisé');
+    expect(p.seatsCount.value).toBe(5);
+    expect(p.grossWeightKg.value).toBe(2150);
+    expect(p.firstRegistrationDate.value).toBe('2023-03-14');
+    expect(p.displacementCc.value).toBe(1498);
+    expect(p.lastInspectionDate.value).toBe('2025-04-08');
+    expect(p.powerKw.value).toBe(110);
+  });
+
+  it('classifies a headerless scan containing a policy number and claims coverages as insurance_policy by assumptions', () => {
+    const headerlessPolicy = `
+      N° de police : 77889911
+      Début : 01.01.2026
+      Responsabilité civile · Franchise 0
+      Casco partielle · Franchise 200
+      Bris de glace · Franchise 0
+      Dommages de parc · Franchise 0
+      En cas de sinistre : appeler le 0800 809 809
+    `;
+    const assumption = classifyDocumentByTemplateAssumptions({
+      ocrResult: buildOcrResultFromPages([headerlessPolicy], 'wasm_ocr'),
+      countryCode: 'CH',
+      filename: 'scan_002.pdf',
+    });
+    expect(assumption.bestKind).toBe('insurance_policy');
+    expect(assumption.confidence).toBeGreaterThanOrEqual(0.8);
+    expect(assumption.payloads.insurance_policy.policyNumber.value).toBe(
+      '77889911'
+    );
+    expect(
+      assumption.payloads.insurance_policy.coverages.length
+    ).toBeGreaterThanOrEqual(3);
   });
 });

@@ -95,6 +95,7 @@ export const OnboardingFlow: React.FC = () => {
     'success' | 'warning' | 'error'
   >('success');
   const [scanStage, setScanStage] = useState<string | null>(null);
+  const [scanRawText, setScanRawText] = useState<string | null>(null);
   const [uploadSecurityError, setUploadSecurityError] = useState<string | null>(
     null
   );
@@ -135,6 +136,7 @@ export const OnboardingFlow: React.FC = () => {
     setAnalyzing(true);
     setScanStage('pdf');
     setScanMessage(null);
+    setScanRawText(null);
     try {
       const res = await ingestAndAnalyzeFile({
         file,
@@ -145,6 +147,12 @@ export const OnboardingFlow: React.FC = () => {
         onProgress: (stage) => setScanStage(stage),
       });
       setRegistrationDocId(res.meta.id);
+      const rawOcr =
+        res.ocrResult?.pages
+          .map((pg) => pg.rawText.trim())
+          .filter(Boolean)
+          .join('\n\n') ?? '';
+      setScanRawText(rawOcr);
       await updateState((prev) => ({
         ...prev,
         vaultDocuments: [res.meta, ...prev.vaultDocuments],
@@ -587,6 +595,16 @@ export const OnboardingFlow: React.FC = () => {
                   >
                     {scanMessage}
                   </p>
+                )}
+                {scanRawText !== null && (
+                  <details className="rounded-[4px] border border-white/[0.08] bg-[#0A0E16] px-2.5 py-1.5 text-xs">
+                    <summary className="cursor-pointer select-none text-[11px] font-medium text-slate-400">
+                      {t('vault.review.rawTextToggle')}
+                    </summary>
+                    <pre className="mt-2 max-h-32 overflow-auto whitespace-pre-wrap break-words font-mono text-[10px] leading-relaxed text-slate-300">
+                      {scanRawText || t('vault.review.rawTextEmpty')}
+                    </pre>
+                  </details>
                 )}
               </div>
 

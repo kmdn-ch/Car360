@@ -126,10 +126,11 @@ function formatDateParts(year: number, month: number, day: number): string | nul
 }
 
 /**
- * Parses YYYY-MM-DD, DD.MM.YYYY, DD/MM/YYYY, or written FR/DE/IT/EN dates.
+ * Parses YYYY-MM-DD, DD.MM.YYYY, DD/MM/YYYY, DD.MM.YY (with optional OCR spaces around separators),
+ * or written FR/DE/IT/EN dates.
  */
-export function parseFlexibleDate(raw: string): string | null {
-  const iso = raw.match(/\b(\d{4})-(\d{2})-(\d{2})\b/);
+export function parseFlexibleDate(raw: string, allowShortYear = false): string | null {
+  const iso = raw.match(/\b(\d{4})\s*-\s*(\d{2})\s*-\s*(\d{2})\b/);
   if (iso) {
     return formatDateParts(
       Number.parseInt(iso[1] ?? '', 10),
@@ -138,13 +139,26 @@ export function parseFlexibleDate(raw: string): string | null {
     );
   }
 
-  const dmy = raw.match(/\b(\d{1,2})[./-](\d{1,2})[./-](\d{4})\b/);
+  const dmy = raw.match(/\b(\d{1,2})\s*[./-]\s*(\d{1,2})\s*[./-]\s*(\d{4})\b/);
   if (dmy) {
     return formatDateParts(
       Number.parseInt(dmy[3] ?? '', 10),
       Number.parseInt(dmy[2] ?? '', 10),
       Number.parseInt(dmy[1] ?? '', 10)
     );
+  }
+
+  if (allowShortYear) {
+    const shortDmy = raw.match(/\b(\d{1,2})\s*[./-]\s*(\d{1,2})\s*[./-]\s*(\d{2})\b/);
+    if (shortDmy) {
+      const yy = Number.parseInt(shortDmy[3] ?? '', 10);
+      const year = yy <= 35 ? 2000 + yy : 1900 + yy;
+      return formatDateParts(
+        year,
+        Number.parseInt(shortDmy[2] ?? '', 10),
+        Number.parseInt(shortDmy[1] ?? '', 10)
+      );
+    }
   }
 
   const written = raw.match(
@@ -174,10 +188,12 @@ export function detectCurrency(text: string): string | null {
 
 /**
  * Extracts a valid 17-character ISO-3779 VIN containing both letters and digits,
- * including OCR-spaced VINs near a VIN/chassis label.
+ * including star-wrapped (*WVW...*), OCR-spaced, and OCR-confused (O->0, I->1, Q->0) VINs.
  */
 export function extractVin(text: string): string | null {
-  const matches = text.match(/\b[A-HJ-NPR-Z0-9]{17}\b/g);
+  // 1. Direct contiguous 17-char VIN (also handles Swiss *WVWZZZ...* star delimiters)
+  const sanitized = text.replace(/[*|]/g, ' ');
+  const matches = sanitized.match(/\b[A-HJ-NPR-Z0-9]{17}\b/g);
   if (matches) {
     for (const candidate of matches) {
       if (/[A-HJ-NPR-Z]/.test(candidate) && /\d/.test(candidate)) {
@@ -186,12 +202,11 @@ export function extractVin(text: string): string | null {
     }
   }
 
-  // Fallback for OCR-spaced or OCR-confused (O->0, I->1, Q->0) VIN on a labeled line
-  const labeled = text.match(
-    /(?:ch[âa]ssis|vin|fahrgestell(?:nummer|-?nr\.?)?|n[°o]\s*s[ée]rie|champ\s*23|\b23\b|\bE\b)\s*[:.]?\s*([A-Z0-9][A-Z0-9\s-]{15,26})/i
+  // 2. Fallback for OCR-spaced or OCR-confused (O->0, I->1, Q->0) VIN on a labeled line
+  const labeled = sanitized.match(
+    /(?:ch[âa]ssis|chassis|vin|fahrgestell(?:nummer|-?nr\.?)?|n[°o]\s*s[ée]rie|champ\s*23|\b23\b|\bE\b)\s*[:.]?\s*([A-Z0-9][A-Z0-9\s-]{15,28})/i
   );
   if (labeled?.[1]) {
-    // ISO-3779 VINs never contain I, O, or Q; smartphone OCR commonly swaps them with 1 and 0
     const normalized = labeled[1]
       .toUpperCase()
       .replace(/[\s-]/g, '')
@@ -206,6 +221,34 @@ export function extractVin(text: string): string | null {
       return exact17;
     }
   }
+
+  // 3. Unlabeled spaced VIN groups (e.g. Swiss Permis "WVW ZZZ 3CZ WE 123456" or "VF1 RFB 001 65123456")
+  const spacedChunks = sanitized.match(
+    /\b[A-Z0-9]{3}\s+[A-Z0-9]{3,6}(?:\s+[A-Z0-9]{2,8}){1,3}\b/g
+  );
+  if (spacedChunks) {
+    for (const chunk of spacedChunks) {
+      const compact = chunk
+        .toUpperCase()
+        .replace(/\s+/g, '')
+        .replace(/[OQ]/g, '0')
+        .replace(/I/g, '1');
+      if (
+        compact.length >= 17 &&
+        compact.length <= 18 // Swiss permis sometimes prints 17 chars + 1 check digit
+      ) {
+        const exact17 = compact.slice(0, 17);
+        if (
+          /^[A-HJ-NPR-Z0-9]{17}$/.test(exact17) &&
+          /[A-HJ-NPR-Z]{3,}/.test(exact17) &&
+          /\d{4,}/.test(exact17)
+        ) {
+          return exact17;
+        }
+      }
+    }
+  }
+
   return null;
 }
 
@@ -406,7 +449,9 @@ export function detectDocumentLanguage(
   return bestLang;
 }
 
-export function detectDocumentKind(text: string): DocumentKind {
+export function computeDocumentKindKeywordScores(
+  text: string
+): Record<Exclude<DocumentKind, 'other'>, number> {
   const lower = text.toLowerCase();
   const scores: Record<Exclude<DocumentKind, 'other'>, number> = {
     vehicle_registration: 0,
@@ -485,6 +530,11 @@ export function detectDocumentKind(text: string): DocumentKind {
     scores.insurance_policy += 5;
   }
 
+  return scores;
+}
+
+export function detectDocumentKind(text: string): DocumentKind {
+  const scores = computeDocumentKindKeywordScores(text);
   let best: DocumentKind = 'other';
   let bestScore = 2; // Minimum threshold to avoid random false positives
   for (const kind of Object.keys(scores) as Exclude<DocumentKind, 'other'>[]) {

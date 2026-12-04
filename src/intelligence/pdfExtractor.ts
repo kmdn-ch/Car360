@@ -208,7 +208,7 @@ export async function extractTextFromPdfBytes(
           try {
             const pngBytes = await renderPdfPageToPngBytes(
               page as unknown as Parameters<typeof renderPdfPageToPngBytes>[0],
-              1.6
+              2.2
             );
             if (pngBytes) {
               const ocrText = await recognizeSingleImageBytesOffline(

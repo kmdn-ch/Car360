@@ -193,6 +193,7 @@ export function createExtractionEnvelopeSchema<T extends z.ZodTypeAny>(
     detectedKind: DocumentKindSchema,
     detectedLanguage: z.enum(['fr', 'de', 'it', 'en', 'unknown']),
     engineUsed: z.enum(['rules_only', 'os_native_ai', 'local_slm']),
+    classificationConfidence: z.number().min(0).max(1).optional(),
     extractedAt: IsoDateTimeSchema,
     warnings: z.array(z.string()),
     payload: payloadSchema,
