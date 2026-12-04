@@ -477,7 +477,14 @@
       "warranty_certificate": "Template Garantie",
       "completionBadge": "{{title}} · {{matched}}/{{total}} champs clés",
       "assumptionConfidence": "{{pct}} % de certitude",
-      "missingPrefix": "À vérifier"
+      "missingPrefix": "À vérifier",
+      "nomenclatureToggle": "Référence des points carte grise (CH 01–78 / UE A–X.1)",
+      "nomenclatureTabCh": "Permis suisse (01–78)",
+      "nomenclatureTabEu": "Carte grise UE (A–X.1)",
+      "nomenclatureRoleExtracted": "Extrait",
+      "nomenclatureRolePrivacy": "Ignoré (vie privée)",
+      "nomenclatureRoleExcluded": "Exclu (anti-confusion)",
+      "nomenclatureRoleRef": "Référence"
     },
     "review": {
       "title": "Validation humaine requise",

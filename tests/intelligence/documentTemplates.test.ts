@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { evaluateIncidentDecision } from '../../src/domain/engines';
 import {
+  getOfficialCodeForField,
+  getRegistrationNomenclatureForCountry,
+} from '../../src/domain/presets/registrationNomenclature';
+import {
   createEmptyGarageState,
   type InsurancePolicyExtraction,
   type VehicleRegistrationExtraction,
@@ -11,6 +15,7 @@ import {
   applyValidatedExtractionToGarage,
   buildOcrResultFromPages,
   classifyDocumentByTemplateAssumptions,
+  countRecognizedRegistrationCodes,
   evaluateTemplateCompletion,
 } from '../../src/intelligence';
 
@@ -260,5 +265,77 @@ describe('Dedicated extraction templates (Carte grise, Assurance, Garantie)', ()
     expect(
       assumption.payloads.insurance_policy.coverages.length
     ).toBeGreaterThanOrEqual(3);
+  });
+
+  it('uses official CH (15..78) and EU (A..X.1) nomenclature codes to split multi-code horizontal rows and reject trap fields', () => {
+    expect(getOfficialCodeForField('plateNumber', 'CH')).toBe('15');
+    expect(getOfficialCodeForField('plateNumber', 'FR')).toBe('A');
+    expect(getRegistrationNomenclatureForCountry('CH').primaryStandard).toBe('CH');
+    expect(getRegistrationNomenclatureForCountry('FR').primaryStandard).toBe('EU');
+
+    // Swiss OFROU compact multi-code scan with trap codes (01 owner, 24 homologation, 30 empty weight, 32 payload, 35 train weight, 55 roof load, 78 kW/kg)
+    const chNomenclatureScan = buildOcrResultFromPages([
+      `01 AlpinDemo Conducteur
+      15 GE 334455   18 987.654.321
+      21 BMW X3 xDrive20d
+      23 WBAUZ35090N123456   24 1BC999
+      25 Break   26 Blanc   27 5
+      30 1520   32 580   33 2100   35 3900   55 75
+      36 18.02.2022   37 1995   39 20.03.2025
+      72 B6d   76 140   78 0.092`,
+    ]);
+    expect(countRecognizedRegistrationCodes(chNomenclatureScan)).toBeGreaterThanOrEqual(12);
+    const chRes = classifyDocumentByTemplateAssumptions({
+      ocrResult: chNomenclatureScan,
+      countryCode: 'CH',
+      filename: 'IMG_001.jpg',
+    });
+    expect(chRes.bestKind).toBe('vehicle_registration');
+    expect(chRes.confidence).toBeGreaterThanOrEqual(0.9);
+    const chP = chRes.payloads.vehicle_registration;
+    expect(chP.plateNumber.value).toBe('GE 334455');
+    expect(chP.registrationSerial.value).toBe('987.654.321');
+    expect(chP.make.value).toBe('BMW');
+    expect(chP.model.value).toBe('X3 xDrive20d');
+    expect(chP.vehicleType.value).toBe('Break');
+    expect(chP.color.value).toBe('Blanc');
+    expect(chP.seatsCount.value).toBe(5);
+    expect(chP.grossWeightKg.value).toBe(2100);
+    expect(chP.powerKw.value).toBe(140);
+    expect(chP.displacementCc.value).toBe(1995);
+    expect(chP.lastInspectionDate.value).toBe('2025-03-20');
+
+    // EU Directive 1999/37/CE compact multi-code scan with trap codes (C.1, I, D.2, F.3, G.1, P.6, S.2)
+    const euNomenclatureScan = buildOcrResultFromPages([
+      `A AB-789-EF   B 10/03/2024
+      C.1 DUPONT DEMO   I 12/03/2024
+      D.1 RENAULT   D.2 RFB00123   D.3 AUSTRAL E-TECH
+      E VF1RFB00165987654   K e2*2007/46*0123
+      F.1 2050   F.2 2050   F.3 3550   G.1 1510
+      J.1 VP   J.3 CI
+      P.1 1199   P.2 147   P.3 EH   P.6 7
+      S.1 5   S.2 0   X.1 10/03/2028`,
+    ]);
+    expect(countRecognizedRegistrationCodes(euNomenclatureScan)).toBeGreaterThanOrEqual(12);
+    const euRes = classifyDocumentByTemplateAssumptions({
+      ocrResult: euNomenclatureScan,
+      countryCode: 'FR',
+      filename: 'scan_doc.jpg',
+    });
+    expect(euRes.bestKind).toBe('vehicle_registration');
+    expect(euRes.confidence).toBeGreaterThanOrEqual(0.9);
+    const euP = euRes.payloads.vehicle_registration;
+    expect(euP.plateNumber.value).toBe('AB-789-EF');
+    expect(euP.firstRegistrationDate.value).toBe('2024-03-10');
+    expect(euP.make.value).toBe('Renault');
+    expect(euP.model.value).toBe('AUSTRAL E-TECH');
+    expect(euP.vin.value).toBe('VF1RFB00165987654');
+    expect(euP.grossWeightKg.value).toBe(2050);
+    expect(euP.vehicleType.value).toBe('VP');
+    expect(euP.displacementCc.value).toBe(1199);
+    expect(euP.powerKw.value).toBe(147);
+    expect(euP.fuelType.value).toBe('hybrid');
+    expect(euP.seatsCount.value).toBe(5);
+    expect(euP.lastInspectionDate.value).toBe('2028-03-10');
   });
 });

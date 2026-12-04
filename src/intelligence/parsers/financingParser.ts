@@ -38,12 +38,20 @@ function extractNumericTokens(line: string): number[] {
 
   const nums: number[] = [];
   const tokenRe =
-    /\b\d{1,3}(?:['’ ]\d{3})+(?:[.,]\d{1,2})?(?:[–-])?|\b\d+(?:[.,]\d{1,2})(?:[–-])?|\b\d+\b/g;
+    /\b\d{1,3}(?:['’ ]\d{3})+(?:[.,]\d{1,2})?(?:[–-])?(?!\d|[.,]\d)|\b\d+(?:[.,]\d{1,2})(?:[–-])?(?!\d|[.,]\d)|\b\d+\b/g;
 
   for (const chunk of chunks) {
-    // Skip pure date tokens if any remain
-    if (/^\d{1,2}[./-]\d{1,2}[./-]\d{2,4}$/.test(chunk)) continue;
-    const matches = chunk.match(tokenRe) ?? [];
+    // Skip pure date tokens and Swiss matricule triplets (e.g. 987.654.321)
+    if (
+      /^\d{1,2}[./-]\d{1,2}[./-]\d{2,4}$/.test(chunk) ||
+      /^\d{3}\.\d{3}\.\d{3}$/.test(chunk)
+    ) {
+      continue;
+    }
+    const sanitizedChunk = chunk
+      .replace(/\b\d{1,2}[./-]\d{1,2}[./-]\d{2,4}\b/g, ' ')
+      .replace(/\b\d{3}\.\d{3}\.\d{3}\b/g, ' ');
+    const matches = sanitizedChunk.match(tokenRe) ?? [];
     for (const token of matches) {
       const val = parseAmount(token);
       if (val !== null) nums.push(val);
@@ -110,6 +118,11 @@ function detectHeaderColumnOrder(headerLine: string): ColumnRole[] | null {
 function parseAmortizationSchedule(
   ocr: DocumentOcrResult
 ): FinancingContractExtraction['amortizationSchedule'] {
+  const fullText = ocr.pages.map((p) => p.rawText).join('\n');
+  const hasAnyFinancingContext =
+    /\b(?:amortissement|rachat|r[ée]siliation|solde\s+restant|capital\s+restant|mensualit[ée]s?|loyer|redevance|leasing|cr[ée]dit|restwert|monatsrate|tilgung|zins|CHF|EUR)\b|Fr\.\s*\d|€/i.test(
+      fullText
+    );
   const rowsByMonth = new Map<number, ScheduleRow>();
   let firstPage = 1;
   let quote: string | undefined;
@@ -175,12 +188,24 @@ function parseAmortizationSchedule(
         const candidateIdx = Number.parseInt(indexedMatch[1], 10);
         // Reject years like "2026" or invalid month numbers
         if (candidateIdx >= 1 && candidateIdx <= 240) {
-          // Ensure the remainder actually looks like monetary/date columns (not a numbered contract clause!)
-          const looksLikeData =
-            /(?:CHF|EUR|Fr\.?|€|\d+[.,]\d{2}|\d{1,3}['’ ]\d{3}|\d{1,2}[./-]\d{1,2}[./-]\d{4})/i.test(
+          // Ensure the remainder actually looks like monetary/date columns (not Swiss Permis codes like "15 GE 334455  18 987.654.321" or "30 1520  32 580")
+          const looksLikeMonetaryColumn =
+            /(?:\bCHF\b|\bEUR\b|Fr\.\s*\d|€|\b\d+[.,]\d{2}(?:[–-])?(?!\d|[.,]\d)|\b\d{1,3}['’]\d{3}(?:[.,]\d{2})?(?!\d|[.,]\d))/i.test(
               indexedMatch[2]
             );
-          if (looksLikeData && (inScheduleBlock || /[|;\t]|\s{2,}/.test(line))) {
+          const looksLikeData =
+            looksLikeMonetaryColumn ||
+            (inScheduleBlock &&
+              /(?:\b\d{1,3}\s\d{3}(?:[.,]\d{2})?(?!\d|[.,]\d)|\b\d{1,2}[./-]\d{1,2}[./-]\d{4}\b)/.test(
+                indexedMatch[2]
+              ));
+          if (
+            looksLikeData &&
+            (inScheduleBlock ||
+              (hasAnyFinancingContext &&
+                looksLikeMonetaryColumn &&
+                /[|;\t]|\s{2,}/.test(line)))
+          ) {
             monthIndex = candidateIdx;
             rest = indexedMatch[2];
           }

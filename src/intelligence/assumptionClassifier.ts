@@ -15,7 +15,10 @@ import {
   parseMaintenanceInvoice,
   parseWarrantyCertificate,
 } from './parsers/maintenanceParser';
-import { parseVehicleRegistration } from './parsers/registrationParser';
+import {
+  countRecognizedRegistrationCodes,
+  parseVehicleRegistration,
+} from './parsers/registrationParser';
 import { computeDocumentKindKeywordScores } from './primitives';
 import type { DocumentOcrResult } from './types';
 
@@ -375,6 +378,15 @@ export function classifyDocumentByTemplateAssumptions(params: {
   const mntPayload = parseMaintenanceInvoice(ocrResult);
 
   const regEval = scoreRegistrationAssumption(regPayload);
+  const recognizedRegCodes = countRecognizedRegistrationCodes(ocrResult);
+  const regCodeBonus =
+    recognizedRegCodes >= 8
+      ? 42
+      : recognizedRegCodes >= 6
+        ? 30
+        : recognizedRegCodes >= 4
+          ? 18
+          : 0;
   const insEval = scoreInsuranceAssumption(insPayload, countryCode);
   const finEval = scoreFinancingAssumption(finPayload, countryCode);
   const warEval = scoreWarrantyAssumption(warPayload, kwScores.warranty_certificate);
@@ -436,6 +448,7 @@ export function classifyDocumentByTemplateAssumptions(params: {
       score: Math.max(
         0,
         regEval.score +
+          regCodeBonus +
           kwScores.vehicle_registration * 3 +
           filePriors.vehicle_registration +
           regAdjustment

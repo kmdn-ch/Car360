@@ -304,8 +304,9 @@ export function isLikelyLicensePlate(
 
 export function extractPlateNumber(text: string): string | null {
   // Labeled plate line first (longer/specific EU patterns before shorter CH pattern)
+  // Swiss official field is 15 (Plaques / Kontrollschild / Targa); legacy forms also use 01; EU uses A
   const labeled = text.match(
-    /(?:plaque|immatriculation|kontrollschild|targa|champ\s*01|\b01\b|\bA\b)\s*[:.]?\s*([A-Z]{2}[\s-]\d{3}[\s-][A-Z]{2}|[A-Z]{1,3}-[A-Z]{1,2}\s?\d{1,4}|[A-Z]{2}[\s-]\d{1,3}(?:\s?\d{3})?\b)/i
+    /(?:plaques?|immatriculation|kontrollschild|targa|champ\s*(?:15|01)|\b15\b|\b01\b|\bA\b)\s*[:.]?\s*([A-Z]{2}[\s-]\d{3}[\s-][A-Z]{2}|[A-Z]{1,3}-[A-Z]{1,2}\s?\d{1,4}|[A-Z]{2}[\s-]\d{1,3}(?:\s?\d{3})?\b)/i
   );
   if (labeled?.[1]) {
     const cleaned = labeled[1].toUpperCase().replace(/\s+/g, ' ').trim();

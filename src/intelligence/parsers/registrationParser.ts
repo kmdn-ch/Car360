@@ -242,13 +242,171 @@ function isValidRegistrationSerial(
   return digits.length >= 6 && digits.length <= 14;
 }
 
+export interface CodedRegistrationSegment {
+  code: string;
+  value: string;
+  pageNumber: number;
+  rawLine: string;
+}
+
+const EU_DOTTED_CODE_PATTERN =
+  'C\\.4a|C\\.4\\.1|C\\.1|C\\.3|D\\.2\\.1|D\\.1|D\\.2|D\\.3|F\\.1|F\\.2|F\\.3|G\\.1|J\\.1|J\\.2|J\\.3|O\\.1|P\\.1|P\\.2|P\\.3|P\\.6|S\\.1|S\\.2|U\\.1|U\\.2|V\\.7|V\\.9|X\\.1';
+const CH_NUMERIC_CODE_PATTERN =
+  '01|02|03|04|05|06|14|15|17|18|19|21|23|24|25|26|27|30|31|32|33|35|36|37|39|55|72|76|78';
+const EU_SINGLE_LETTER_PATTERN = 'A|B|E|G|I|J|K|Q|R';
+
+const SEGMENT_START_CODE_RE = new RegExp(
+  `^(?:(?:champ|point|pos\\.?)\\s*)?(${EU_DOTTED_CODE_PATTERN}|${CH_NUMERIC_CODE_PATTERN}|${EU_SINGLE_LETTER_PATTERN})(?:\\s*[:.)-]|\\s+|$)(.*)$`
+);
+
+const KNOWN_FIELD_LABEL_PREFIX_RE =
+  /^(?:plaques?(?:\s+d['’]immatriculation|\s+de\s+contr[ôo]le)?|kontrollschild|targa|n[°o]\s*(?:de\s*)?matricule|num[ée]ro\s+de\s+matricule|matricule|stammnummer|genre\s+de\s+v[ée]hicule|art\s+des\s+fahrzeugs|carrosserie|karosserie|marque\s+et\s+type|marke\s+und\s+typ|marque|marke|d[ée]nomination\s+commerciale|mod[èe]le|n[°o]\s*de\s*ch[âa]ssis|ch[âa]ssis|fahrgestell(?:nummer|-?nr\.?)?|couleur|farbe|colore|places(?:\s+assises)?|nombre\s+de\s+places|pl[äa]tze|poids\s+total|gesamtgewicht|1[èe]re\s+mise\s+en\s+circulation|1\.?\s*inverkehrsetzung|cylindr[ée]e|hubraum|expertises?|pr[üu]fungen?|puissance|leistung|carburant|[ée]nergie)\s*(?:\([^)]{1,12}\))?\s*[:.-]?\s*/i;
+
+const EXCLUDED_NON_EXTRACTED_CODES = new Set([
+  '01',
+  '02',
+  '03',
+  '04',
+  '05',
+  '06',
+  '14',
+  '17',
+  '24',
+  '30',
+  '31',
+  '32',
+  '35',
+  '55',
+  '72',
+  '78',
+  'C.1',
+  'C.3',
+  'C.4a',
+  'C.4.1',
+  'D.2',
+  'D.2.1',
+  'F.3',
+  'G',
+  'G.1',
+  'I',
+  'K',
+  'O.1',
+  'P.6',
+  'Q',
+  'S.2',
+  'U.1',
+  'U.2',
+  'V.7',
+  'V.9',
+]);
+
+/**
+ * Splits horizontal multi-code registration lines (e.g. "P.1 1499  P.2 96  P.3 GO"
+ * or "30 1520  32 630  33 2150" or "25 Limousine  26 Gris  27 5") into isolated
+ * official nomenclature code -> value segments (CH OFROU + EU Directive 1999/37/CE).
+ */
+export function extractNomenclatureCodedSegments(
+  ocr: DocumentOcrResult
+): CodedRegistrationSegment[] {
+  const segments: CodedRegistrationSegment[] = [];
+  // Split columns on 2+ spaces, pipes, tabs, OR right before an unambiguous dotted EU code (e.g. "P.1 1499 P.2 96 P.3 GO")
+  const inlineDottedSplitter = new RegExp(
+    `\\s+(?=(?:${EU_DOTTED_CODE_PATTERN})(?:\\s|[:.]))`,
+    'g'
+  );
+
+  for (const page of ocr.pages) {
+    const rawLines = page.rawText
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    const tableLines = (page.tables ?? []).flatMap((tbl) =>
+      tbl.map((row) => row.join('  '))
+    );
+    const lines = Array.from(new Set([...rawLines, ...tableLines]));
+
+    for (let idx = 0; idx < lines.length; idx += 1) {
+      const line = lines[idx] ?? '';
+      const nextLine = lines[idx + 1] ?? '';
+
+      const pieces = line
+        .split(/\s{2,}|[|\t]+/)
+        .flatMap((chunk) => chunk.split(inlineDottedSplitter))
+        .map((c) => c.trim())
+        .filter(Boolean);
+
+      for (const piece of pieces) {
+        // Standalone header code on its own line (e.g. "21" or "D.1" or "15 Plaques")
+        const m = piece.match(SEGMENT_START_CODE_RE);
+        if (!m?.[1]) continue;
+
+        const code = m[1];
+        const rest = (m[2] ?? '').trim();
+
+        // Guard: reject dates or decimals starting with a Swiss numeric code (e.g. "15.04.2023" or "33.50")
+        if (
+          /^\d{2}$/.test(code) &&
+          /^(?:\d{2}[./-]\d{2,4}|\d{1,2}\b|%|chf|eur)/i.test(
+            piece.slice(code.length).replace(/^[./-]/, '')
+          ) &&
+          /^[./-]/.test(piece.slice(code.length))
+        ) {
+          continue;
+        }
+        // Guard: single-letter EU codes must be uppercase and not ordinary French/DE words ("A la", "I am")
+        if (/^[A-Z]$/.test(code) && /^[a-zà-ÿ]{2,}\b/.test(rest)) {
+          // Allow "B 15/04/2023", "A AB-123-CD", "R gris", "J M1"; skip prose like "A payer..." or "I est..."
+          if (code === 'A' && !/^[A-Z0-9]{2}/i.test(rest)) continue;
+          if (code === 'B' && !/\d/.test(rest) && !/mise/i.test(rest)) continue;
+          if (code === 'I' && !/\d/.test(rest)) continue;
+        }
+
+        // If the segment only contains the code or label (e.g. "15", "15 Plaques", "33 Poids total")
+        // and this is the only piece on the line, attach nextLine if nextLine doesn't start another code
+        const restAfterLabel = rest.replace(KNOWN_FIELD_LABEL_PREFIX_RE, '').trim();
+        const nextStartsNewCode = Boolean(
+          nextLine && SEGMENT_START_CODE_RE.test(nextLine)
+        );
+        const value =
+          restAfterLabel.length === 0 &&
+          pieces.length === 1 &&
+          nextLine &&
+          !nextStartsNewCode
+            ? nextLine
+            : rest;
+        segments.push({
+          code,
+          value,
+          pageNumber: page.pageNumber,
+          rawLine: line,
+        });
+      }
+    }
+  }
+
+  return segments;
+}
+
+/**
+ * Counts how many distinct official Swiss (15, 18, 19, 21, 23, 24, 25, 26, 27, 30, 32, 33, 36, 37, 39, 72, 76)
+ * or EU (A, B, C.1, D.1, D.2, D.3, E, F.1, F.2, G.1, J.1, K, P.1, P.2, P.3, S.1, V.7, X.1) registration codes
+ * are structurally present in the document, powering assumption-based deduction.
+ */
+export function countRecognizedRegistrationCodes(
+  ocr: DocumentOcrResult
+): number {
+  const segments = extractNomenclatureCodedSegments(ocr);
+  const distinctCodes = new Set(segments.map((s) => s.code));
+  return distinctCodes.size;
+}
+
 /**
  * Template-driven deterministic parser for Swiss Permis de circulation (Fahrzeugausweis)
  * and European Carte grise (harmonized EU codes A, B, D.1, D.2, D.3, E, F.1/F.2, J, P.1, P.2, P.3, S.1).
  *
- * Extracts: make, model, vehicleType (19/J), plateNumber (01/A), registrationSerial (18, distinct from plate),
- * vin (23/E), firstRegistrationDate (36/B), lastInspectionDate (39 CH / CT), displacementCc (37/P.1),
- * color (26), grossWeightKg (33/F.2), seatsCount (27/S.1), fuelType (P.3), and powerKw (76/P.2).
+ * Extracts: make, model, vehicleType (19/25/J), plateNumber (15/A), registrationSerial (18, distinct from plate),
+ * vin (23/E), firstRegistrationDate (36/B), lastInspectionDate (39/X.1), displacementCc (37/P.1),
+ * color (26/R), grossWeightKg (33/F.1/F.2), seatsCount (27/S.1), fuelType (P.3), and powerKw (76/P.2).
  */
 export function parseVehicleRegistration(
   ocr: DocumentOcrResult
@@ -267,6 +425,228 @@ export function parseVehicleRegistration(
   let displacementCc = emptyField<number>();
   let grossWeightKg = emptyField<number>();
   let seatsCount = emptyField<number>();
+
+  // Stage A: Official CH / EU nomenclature code-driven extraction (handles multi-code horizontal rows & strict exclusions!)
+  const codedSegments = extractNomenclatureCodedSegments(ocr);
+  let bodyworkFallback = emptyField<string>();
+
+  for (const seg of codedSegments) {
+    if (EXCLUDED_NON_EXTRACTED_CODES.has(seg.code)) {
+      // Explicitly skipped: PII (01-06, C.1/C.3), homologation (24/K/D.2), empty/trailer weights (30/31/32/35/55/G/F.3), kW/kg (78/Q), fiscal HP (P.6), cert date (I)
+      continue;
+    }
+
+    const strippedVal = seg.value
+      .replace(KNOWN_FIELD_LABEL_PREFIX_RE, '')
+      .trim();
+
+    switch (seg.code) {
+      case '15':
+      case 'A': {
+        if (!plateNumber.value) {
+          const p = extractPlateNumber(`${seg.code} ${strippedVal || seg.value}`);
+          if (p) {
+            plateNumber = makeField(p, 0.95, seg.pageNumber, seg.rawLine);
+          }
+        }
+        break;
+      }
+      case '18': {
+        if (!registrationSerial.value) {
+          const m = (strippedVal || seg.value).match(
+            /\b(\d{3}[.\s-]\d{3}[.\s-]\d{3}|\d{7,12})\b/
+          );
+          if (m?.[1] && isValidRegistrationSerial(m[1], plateNumber.value)) {
+            registrationSerial = makeField(
+              m[1].trim(),
+              0.95,
+              seg.pageNumber,
+              seg.rawLine
+            );
+          }
+        }
+        break;
+      }
+      case '19':
+      case 'J':
+      case 'J.1': {
+        if (!vehicleType.value && strippedVal.length >= 2) {
+          vehicleType = makeField(
+            cleanColumnFragment(strippedVal),
+            0.92,
+            seg.pageNumber,
+            seg.rawLine
+          );
+        }
+        break;
+      }
+      case '25':
+      case 'J.2':
+      case 'J.3': {
+        if (!bodyworkFallback.value && strippedVal.length >= 2) {
+          bodyworkFallback = makeField(
+            cleanColumnFragment(strippedVal),
+            0.86,
+            seg.pageNumber,
+            seg.rawLine
+          );
+        }
+        break;
+      }
+      case '21': {
+        if (!make.value && strippedVal.length >= 2) {
+          const parsed = extractMakeAndModelFromCombined(strippedVal);
+          if (parsed) {
+            make = makeField(
+              parsed.make,
+              parsed.confidence,
+              seg.pageNumber,
+              seg.rawLine
+            );
+            if (!model.value && parsed.model) {
+              model = makeField(
+                parsed.model,
+                parsed.confidence - 0.04,
+                seg.pageNumber,
+                seg.rawLine
+              );
+            }
+          }
+        }
+        break;
+      }
+      case 'D.1': {
+        if (!make.value && strippedVal.length >= 2) {
+          const parsed = extractMakeAndModelFromCombined(strippedVal);
+          if (parsed) {
+            make = makeField(parsed.make, 0.94, seg.pageNumber, seg.rawLine);
+            if (!model.value && parsed.model) {
+              model = makeField(parsed.model, 0.88, seg.pageNumber, seg.rawLine);
+            }
+          }
+        }
+        break;
+      }
+      case 'D.3': {
+        if (!model.value && strippedVal.length >= 2) {
+          model = makeField(
+            cleanColumnFragment(strippedVal),
+            0.93,
+            seg.pageNumber,
+            seg.rawLine
+          );
+        }
+        break;
+      }
+      case '23':
+      case 'E': {
+        if (!vin.value) {
+          const v = extractVin(`23 ${strippedVal || seg.value}`);
+          if (v) {
+            vin = makeField(v, 0.97, seg.pageNumber, seg.rawLine);
+          }
+        }
+        break;
+      }
+      case '26':
+      case 'R': {
+        if (
+          !color.value &&
+          strippedVal.length >= 3 &&
+          /^[A-Za-zÀ-ÿ -]{3,40}$/.test(cleanColumnFragment(strippedVal))
+        ) {
+          color = makeField(
+            cleanColumnFragment(strippedVal),
+            0.91,
+            seg.pageNumber,
+            seg.rawLine
+          );
+        }
+        break;
+      }
+      case '27':
+      case 'S.1': {
+        if (!seatsCount.value) {
+          const s = parseSeatsCount(strippedVal || seg.value);
+          if (s !== null) {
+            seatsCount = makeField(s, 0.94, seg.pageNumber, seg.rawLine);
+          }
+        }
+        break;
+      }
+      case '33':
+      case 'F.1':
+      case 'F.2': {
+        if (!grossWeightKg.value) {
+          const w = parseGrossWeightKg(strippedVal || seg.value);
+          if (w !== null) {
+            grossWeightKg = makeField(w, 0.94, seg.pageNumber, seg.rawLine);
+          }
+        }
+        break;
+      }
+      case '36':
+      case 'B': {
+        if (!firstRegistrationDate.value) {
+          const d = parseFlexibleDate(strippedVal || seg.value, true);
+          if (d) {
+            firstRegistrationDate = makeField(
+              d,
+              0.95,
+              seg.pageNumber,
+              seg.rawLine
+            );
+          }
+        }
+        break;
+      }
+      case '37':
+      case 'P.1': {
+        if (!displacementCc.value) {
+          const cc = parseDisplacementValue(strippedVal || seg.value);
+          if (cc !== null) {
+            displacementCc = makeField(cc, 0.94, seg.pageNumber, seg.rawLine);
+          }
+        }
+        break;
+      }
+      case '39':
+      case 'X.1': {
+        if (!lastInspectionDate.value) {
+          const d = extractMostRecentDate(strippedVal || seg.value);
+          if (d) {
+            lastInspectionDate = makeField(d, 0.94, seg.pageNumber, seg.rawLine);
+          }
+        }
+        break;
+      }
+      case '76':
+      case 'P.2': {
+        if (!powerKw.value) {
+          const kw = parsePowerKwValue(strippedVal || seg.value);
+          if (kw !== null) {
+            powerKw = makeField(kw, 0.94, seg.pageNumber, seg.rawLine);
+          }
+        }
+        break;
+      }
+      case 'P.3': {
+        if (!fuelType.value) {
+          const f =
+            detectEuP3FuelCode(`P.3 ${strippedVal || seg.value}`) ??
+            detectFuelType(strippedVal || seg.value);
+          if (f) {
+            fuelType = makeField(f, 0.95, seg.pageNumber, seg.rawLine);
+          }
+        }
+        break;
+      }
+    }
+  }
+
+  if (!vehicleType.value && bodyworkFallback.value) {
+    vehicleType = bodyworkFallback;
+  }
 
   // Geometric PDF table quick hits for structured registration documents
   const tblType = findValueInPdfTables(
@@ -326,7 +706,7 @@ export function parseVehicleRegistration(
       if (!plateNumber.value) {
         const p =
           extractPlateNumber(trimmed) ??
-          (/(?:^|\b)(?:01\b|plaque|immatriculation|kontrollschild|targa|\bA\b)/i.test(
+          (/(?:^|\b)(?:15\b|01\b|plaques?|immatriculation|kontrollschild|targa|\bA\b)/i.test(
             trimmed
           ) && nextLine
             ? extractPlateNumber(`${trimmed} ${nextLine}`)

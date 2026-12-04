@@ -31,6 +31,7 @@ import {
   applyValidatedExtractionToGarage,
 } from '../../intelligence';
 import { BrandBadge } from '../../shared/components/BrandBadge';
+import { RegistrationNomenclatureGuide } from '../../shared/components/RegistrationNomenclatureGuide';
 import {
   Field,
   inputClass,
@@ -606,6 +607,7 @@ export const OnboardingFlow: React.FC = () => {
                     </pre>
                   </details>
                 )}
+                <RegistrationNomenclatureGuide countryCode={countryCode} />
               </div>
 
               <div className="space-y-3">

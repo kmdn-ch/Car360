@@ -26,10 +26,15 @@ import {
   type DocumentOcrResult,
 } from '../../intelligence';
 import {
+  getOfficialCodeForField,
+  type RegistrationTargetField,
+} from '../../domain/presets/registrationNomenclature';
+import {
   CoverageListEditor,
   type EditableCoverageItem,
 } from '../insurance/CoverageListEditor';
 import { BrandBadge } from '../../shared/components/BrandBadge';
+import { RegistrationNomenclatureGuide } from '../../shared/components/RegistrationNomenclatureGuide';
 import {
   Field,
   inputClass,
@@ -637,9 +642,17 @@ export const ExtractionReviewModal: React.FC<ExtractionReviewModalProps> = ({
         const p = draft.payload as VehicleRegistrationExtraction;
         const updateReg = (patch: Partial<VehicleRegistrationExtraction>) =>
           setDraft({ ...draft, payload: { ...p, ...patch } });
+        const withCode = (
+          label: string,
+          field: Exclude<RegistrationTargetField, 'none'>
+        ) => {
+          const code = getOfficialCodeForField(field, countryCode);
+          return code ? `${label} (${code})` : label;
+        };
         return (
+          <div className="space-y-3">
           <div className="grid grid-cols-2 gap-2.5">
-            <Field label={t('onboarding.makeLabel')}>
+            <Field label={withCode(t('onboarding.makeLabel'), 'make')}>
               <div className="flex items-center gap-2">
                 <BrandBadge kind="vehicle" name={p.make.value} size="sm" />
                 <input
@@ -654,7 +667,7 @@ export const ExtractionReviewModal: React.FC<ExtractionReviewModalProps> = ({
                 />
               </div>
             </Field>
-            <Field label={t('onboarding.modelLabel')}>
+            <Field label={withCode(t('onboarding.modelLabel'), 'model')}>
               <input
                 type="text"
                 className={inputClass}
@@ -667,7 +680,7 @@ export const ExtractionReviewModal: React.FC<ExtractionReviewModalProps> = ({
               />
             </Field>
             <div className="col-span-2">
-              <Field label={t('vehicle.typeLabel')}>
+              <Field label={withCode(t('vehicle.typeLabel'), 'vehicleType')}>
                 <input
                   type="text"
                   className={inputClass}
@@ -683,7 +696,7 @@ export const ExtractionReviewModal: React.FC<ExtractionReviewModalProps> = ({
                 />
               </Field>
             </div>
-            <Field label={t('onboarding.plateLabel')}>
+            <Field label={withCode(t('onboarding.plateLabel'), 'plateNumber')}>
               <input
                 type="text"
                 className={`${inputClass} font-mono uppercase`}
@@ -698,7 +711,7 @@ export const ExtractionReviewModal: React.FC<ExtractionReviewModalProps> = ({
                 }
               />
             </Field>
-            <Field label={t('onboarding.fuelLabel')}>
+            <Field label={withCode(t('onboarding.fuelLabel'), 'fuelType')}>
               <select
                 className={selectClass}
                 value={p.fuelType.value ?? ''}
@@ -720,7 +733,7 @@ export const ExtractionReviewModal: React.FC<ExtractionReviewModalProps> = ({
               </select>
             </Field>
             <div className="col-span-2">
-              <Field label={t('onboarding.vinLabel')}>
+              <Field label={withCode(t('onboarding.vinLabel'), 'vin')}>
                 <input
                   type="text"
                   className={`${inputClass} font-mono uppercase`}
@@ -733,7 +746,7 @@ export const ExtractionReviewModal: React.FC<ExtractionReviewModalProps> = ({
                 />
               </Field>
             </div>
-            <Field label={t('onboarding.firstRegLabel')}>
+            <Field label={withCode(t('onboarding.firstRegLabel'), 'firstRegistrationDate')}>
               <input
                 type="date"
                 className={inputClass}
@@ -748,7 +761,7 @@ export const ExtractionReviewModal: React.FC<ExtractionReviewModalProps> = ({
                 }
               />
             </Field>
-            <Field label={t('vehicle.inspectionDateLabel')}>
+            <Field label={withCode(t('vehicle.inspectionDateLabel'), 'lastInspectionDate')}>
               <input
                 type="date"
                 className={inputClass}
@@ -763,7 +776,7 @@ export const ExtractionReviewModal: React.FC<ExtractionReviewModalProps> = ({
                 }
               />
             </Field>
-            <Field label={t('vehicle.powerKwLabel')}>
+            <Field label={withCode(t('vehicle.powerKwLabel'), 'powerKw')}>
               <input
                 type="number"
                 step="0.1"
@@ -779,7 +792,7 @@ export const ExtractionReviewModal: React.FC<ExtractionReviewModalProps> = ({
                 }
               />
             </Field>
-            <Field label={t('vehicle.displacementCcLabel')}>
+            <Field label={withCode(t('vehicle.displacementCcLabel'), 'displacementCc')}>
               <input
                 type="number"
                 min={0}
@@ -797,7 +810,7 @@ export const ExtractionReviewModal: React.FC<ExtractionReviewModalProps> = ({
                 }
               />
             </Field>
-            <Field label={t('vehicle.grossWeightLabel')}>
+            <Field label={withCode(t('vehicle.grossWeightLabel'), 'grossWeightKg')}>
               <input
                 type="number"
                 min={0}
@@ -815,7 +828,7 @@ export const ExtractionReviewModal: React.FC<ExtractionReviewModalProps> = ({
                 }
               />
             </Field>
-            <Field label={t('vehicle.seatsLabel')}>
+            <Field label={withCode(t('vehicle.seatsLabel'), 'seatsCount')}>
               <input
                 type="number"
                 min={1}
@@ -834,7 +847,7 @@ export const ExtractionReviewModal: React.FC<ExtractionReviewModalProps> = ({
                 }
               />
             </Field>
-            <Field label={t('vehicle.colorLabel')}>
+            <Field label={withCode(t('vehicle.colorLabel'), 'color')}>
               <input
                 type="text"
                 className={inputClass}
@@ -849,7 +862,7 @@ export const ExtractionReviewModal: React.FC<ExtractionReviewModalProps> = ({
                 }
               />
             </Field>
-            <Field label={t('vehicle.registrationSerialLabel')}>
+            <Field label={withCode(t('vehicle.registrationSerialLabel'), 'registrationSerial')}>
               <input
                 type="text"
                 className={`${inputClass} font-mono`}
@@ -864,6 +877,8 @@ export const ExtractionReviewModal: React.FC<ExtractionReviewModalProps> = ({
                 }
               />
             </Field>
+          </div>
+          <RegistrationNomenclatureGuide countryCode={countryCode} />
           </div>
         );
       }
