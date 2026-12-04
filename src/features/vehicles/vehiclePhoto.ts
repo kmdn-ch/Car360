@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useGarage } from '../../app/GarageProvider';
 import type { Vehicle } from '../../domain/schemas';
+import { validateUploadedFileSecurity } from '../../intelligence';
 import { readFileAsBytes } from '../../shared/utils/files';
 import { createId } from '../../shared/utils/format';
 
@@ -87,8 +88,26 @@ export function useVehiclePhotoActions() {
 
       try {
         const bytes = await readFileAsBytes(file);
+        const security = validateUploadedFileSecurity({
+          filename: file.name,
+          mimeType,
+          bytes,
+          maxBytes: MAX_VEHICLE_PHOTO_BYTES,
+          allowPdf: false,
+          allowText: false,
+          allowImages: true,
+        });
+        if (!security.safe) {
+          return {
+            ok: false,
+            reason:
+              security.reasonCode === 'file_too_large'
+                ? 'too_large'
+                : 'invalid_type',
+          };
+        }
         const newPhotoId = createId('vphoto');
-        await vault.putDocument(newPhotoId, bytes, mimeType);
+        await vault.putDocument(newPhotoId, bytes, security.canonicalMimeType);
 
         const previousPhotoId = vehicle.photoDocId;
         const nowIso = new Date().toISOString();

@@ -15,15 +15,18 @@ import {
   type Vehicle,
 } from '../domain/schemas';
 import {
+  DocumentSecurityError,
   applyValidatedExtractionToGarage,
   type AnyExtractionEnvelope,
 } from '../intelligence';
+import i18n from '../i18n';
 import { AppLockManager } from '../native';
 import {
   EncryptedDocumentVault,
   EncryptedIndexedDbStorage,
 } from '../storage';
 import {
+  getSecurityRejectionI18nKey,
   ingestAndAnalyzeFile,
   reanalyzeExtractedText,
   reanalyzeVaultDocument,
@@ -65,6 +68,8 @@ export interface GarageContextValue {
   showToast: (message: string) => void;
   isAnalyzingDocument: boolean;
   analysisStage: string | null;
+  uploadSecurityError: string | null;
+  clearUploadSecurityError: () => void;
   pendingReview: PendingReviewState | null;
   ingestDocumentForActiveVehicle: (
     file: File,
@@ -103,7 +108,14 @@ export const GarageProvider: React.FC<{ children: React.ReactNode }> = ({
   const [activeTab, setActiveTabState] = useState<AppTabId>('dashboard');
   const [isAnalyzingDocument, setIsAnalyzingDocument] = useState(false);
   const [analysisStage, setAnalysisStage] = useState<string | null>(null);
+  const [uploadSecurityError, setUploadSecurityError] = useState<string | null>(
+    null
+  );
   const isAnalyzingRef = useRef(false);
+  const clearUploadSecurityError = useCallback(
+    () => setUploadSecurityError(null),
+    []
+  );
   const [toast, setToast] = useState<string | null>(null);
   const [pendingReview, setPendingReview] =
     useState<PendingReviewState | null>(null);
@@ -261,6 +273,7 @@ export const GarageProvider: React.FC<{ children: React.ReactNode }> = ({
       isAnalyzingRef.current = true;
       setIsAnalyzingDocument(true);
       setAnalysisStage('pdf');
+      setUploadSecurityError(null);
       try {
         const result = await ingestAndAnalyzeFile({
           file,
@@ -291,6 +304,14 @@ export const GarageProvider: React.FC<{ children: React.ReactNode }> = ({
         }
 
         return result;
+      } catch (err) {
+        if (err instanceof DocumentSecurityError) {
+          const msg = i18n.t(getSecurityRejectionI18nKey(err.reasonCode));
+          setUploadSecurityError(msg);
+          showToast(msg);
+          return null;
+        }
+        throw err;
       } finally {
         isAnalyzingRef.current = false;
         setIsAnalyzingDocument(false);
@@ -344,6 +365,14 @@ export const GarageProvider: React.FC<{ children: React.ReactNode }> = ({
         }
 
         return result;
+      } catch (err) {
+        if (err instanceof DocumentSecurityError) {
+          const msg = i18n.t(getSecurityRejectionI18nKey(err.reasonCode));
+          setUploadSecurityError(msg);
+          showToast(msg);
+          return null;
+        }
+        throw err;
       } finally {
         isAnalyzingRef.current = false;
         setIsAnalyzingDocument(false);
@@ -423,6 +452,8 @@ export const GarageProvider: React.FC<{ children: React.ReactNode }> = ({
       showToast,
       isAnalyzingDocument,
       analysisStage,
+      uploadSecurityError,
+      clearUploadSecurityError,
       pendingReview,
       ingestDocumentForActiveVehicle,
       reanalyzeStoredDocument,
@@ -451,6 +482,8 @@ export const GarageProvider: React.FC<{ children: React.ReactNode }> = ({
       showToast,
       isAnalyzingDocument,
       analysisStage,
+      uploadSecurityError,
+      clearUploadSecurityError,
       pendingReview,
       ingestDocumentForActiveVehicle,
       reanalyzeStoredDocument,

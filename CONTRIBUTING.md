@@ -22,11 +22,10 @@ Merci de votre intérêt pour **Car360** ! Ce projet Open Source (MIT) vise une 
 
 ## Flux de contribution
 
-1. Lisez [docs/memory/02-architecture.md](./docs/memory/02-architecture.md) et [docs/memory/03-decisions-adr.md](./docs/memory/03-decisions-adr.md) avant un changement structurel.
+1. Lisez [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) avant tout changement structurel.
 2. Travaillez sur une branche dédiée (`feat/...`, `fix/...`, `docs/...`, `refactor/...`) et ciblez la branche **`test`** (toute évolution passe obligatoirement par `test` et ses builds de validation avant promotion vers `main`).
 3. Suivez les commits conventionnels en anglais :
    - `feat(incident): add hail damage rule to decision engine`
    - `fix(leasing): handle zero residual value in buyout schedule`
    - `docs(privacy): clarify Argon2id backup parameters`
 4. Assurez-vous que le typage strict, le lint et tous les tests unitaires passent avant d'ouvrir une Pull Request.
-5. Pour toute décision d'architecture durable, proposez un nouvel ADR dans [docs/memory/03-decisions-adr.md](./docs/memory/03-decisions-adr.md).

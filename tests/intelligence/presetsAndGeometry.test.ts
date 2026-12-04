@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   detectInsurerPresetInText,
+  formatPhoneToInternational,
   getInsurerPresetsForCountry,
   isValidInsurerName,
 } from '../../src/domain/presets/insurers';
@@ -177,6 +178,7 @@ describe('Preloaded offline country directories & geometric (x, y) PDF extractio
 
   it('resolves distinct monogram badges for preloaded insurers, lenders and vehicles, and falls back to generic icons for custom entries', () => {
     expect(resolveBrandBadgeMeta('insurer', 'Smile', 'CH')?.code).toBe('SM');
+    expect(resolveBrandBadgeMeta('insurer', 'TCS Livret ETI / ETI+', 'CH')?.code).toBe('ETI');
     expect(resolveBrandBadgeMeta('insurer', 'Assureur Inconnu SA', 'CH')).toBeNull();
 
     expect(resolveBrandBadgeMeta('lender', 'AMAG Leasing', 'CH')?.code).toBe('AM');
@@ -184,5 +186,63 @@ describe('Preloaded offline country directories & geometric (x, y) PDF extractio
 
     expect(resolveBrandBadgeMeta('vehicle', 'Mercedes-Benz')?.code).toBe('MB');
     expect(resolveBrandBadgeMeta('vehicle', 'AlpinDemo Custom')).toBeNull();
+  });
+
+  it('adjusts international coverage phone numbers (TCS Livret ETI+) to +41 format and extracts policy/member IDs from tables and headers', async () => {
+    expect(formatPhoneToInternational('058 827 22 20', 'CH')).toBe('+41 58 827 22 20');
+    expect(formatPhoneToInternational('0041 58 827 22 20', 'CH')).toBe('+41 58 827 22 20');
+    expect(formatPhoneToInternational('00800 16 16 16 16', 'CH')).toBe('00800 16 16 16 16');
+
+    const pipeline = new ExtractionPipeline();
+    const etiDoc = `
+      Touring Club Suisse
+      Livret ETI Monde — Couverture internationale
+      N° de membre : 88 412 099
+      Plaque : VD 900123
+      Valable du 01.01.2026 au 31.12.2026
+      Prime annuelle : CHF 189.00
+      Assistance monde et rapatriement 24/7
+      Dépannage en Suisse : 0800 140 140
+    `;
+    const etiRes = await pipeline.analyzeOcrResult({
+      documentId: 'doc-tcs-eti',
+      countryCode: 'CH',
+      filename: 'TCS Monde ETI.pdf',
+      knownPlateNumber: 'VD 900123',
+      ocrResult: buildOcrResultFromPages([etiDoc]),
+    });
+
+    expect(etiRes.envelope.detectedKind).toBe('insurance_policy');
+    const etiPayload = etiRes.envelope.payload as InsurancePolicyExtraction;
+    expect(etiPayload.insurerName.value).toBe('TCS Livret ETI / ETI+');
+    expect(etiPayload.policyNumber.value).toBe('88 412 099');
+    expect(etiPayload.emergencyPhoneAbroad.value).toBe('+41 58 827 22 20');
+    expect(etiPayload.emergencyPhoneLocal.value).toBe('+41 58 827 22 20');
+    expect(etiPayload.coverages.some((c) => c.category === 'roadside')).toBe(true);
+
+    // Columnar PDF table where policy number is directly below header, beside a date and plate
+    const tableRes = await pipeline.analyzeOcrResult({
+      documentId: 'doc-table-pol',
+      countryCode: 'CH',
+      knownPlateNumber: 'GE 554433',
+      ocrResult: {
+        source: 'pdf_native_text',
+        warnings: [],
+        pages: [
+          {
+            pageNumber: 1,
+            rawText: "Police d'assurance auto Smile\nResponsabilité civile\nCasco complète",
+            tables: [
+              [
+                ['N° de police', 'Début', 'Plaque'],
+                ['99120456', '09.12.2026', 'GE 554433'],
+              ],
+            ],
+          },
+        ],
+      },
+    });
+    const tablePayload = tableRes.envelope.payload as InsurancePolicyExtraction;
+    expect(tablePayload.policyNumber.value).toBe('99120456');
   });
 });

@@ -19,6 +19,8 @@ export interface InsurerPreset {
   aliases: string[];
   claimsPhoneLocal: string;
   claimsPhoneAbroad?: string;
+  /** True when the preset is inherently an international/abroad policy (e.g. TCS Livret ETI+) */
+  isInternationalPrimary?: boolean;
   defaultRole: PolicyRole;
   badge: BrandBadgeMeta;
 }
@@ -117,6 +119,26 @@ export const INSURER_PRESETS_BY_COUNTRY: Record<
       claimsPhoneAbroad: '+41 58 472 00 00',
       defaultRole: 'primary_auto',
       badge: { code: 'GE', accent: '#991B1B' },
+    },
+    {
+      id: 'ch-tcs-eti',
+      countryCode: 'CH',
+      name: 'TCS Livret ETI / ETI+',
+      aliases: [
+        'livret eti',
+        'tcs eti',
+        'eti+',
+        'eti plus',
+        'tcs monde eti',
+        'tcs europe eti',
+        'eti schutzbrief',
+        'libretto eti',
+      ],
+      claimsPhoneLocal: '+41 58 827 22 20',
+      claimsPhoneAbroad: '+41 58 827 22 20',
+      isInternationalPrimary: true,
+      defaultRole: 'roadside',
+      badge: { code: 'ETI', accent: '#CA8A04' },
     },
     {
       id: 'ch-tcs',
@@ -491,6 +513,60 @@ export function findInsurerPresetByName(
     }
   }
   return null;
+}
+
+const COUNTRY_DIAL_PREFIX: Record<CountryCode, string> = {
+  CH: '+41',
+  FR: '+33',
+  DE: '+49',
+  IT: '+39',
+  AT: '+43',
+  BE: '+32',
+  LU: '+352',
+  EU_OTHER: '+',
+};
+
+/**
+ * Formats a phone number into international E.164-like notation (e.g. "+41 58 827 22 20")
+ * while preserving universal international freephone numbers ("00800 ...").
+ */
+export function formatPhoneToInternational(
+  phone: string,
+  countryCode: CountryCode = 'CH'
+): string {
+  const clean = phone.replace(/\s+/g, ' ').trim();
+  if (!clean) return clean;
+  if (clean.startsWith('+')) return clean;
+  if (/^00800\b/.test(clean)) return clean;
+  if (/^00[1-9]/.test(clean)) {
+    return `+${clean.slice(2)}`;
+  }
+  const prefix = COUNTRY_DIAL_PREFIX[countryCode];
+  if (prefix && prefix !== '+' && /^0[1-9]/.test(clean)) {
+    return `${prefix} ${clean.slice(1)}`;
+  }
+  return clean;
+}
+
+/**
+ * Detects whether a document or policy title represents an international /
+ * worldwide / abroad coverage (such as TCS Livret ETI / ETI+) where the
+ * international phone number format (+XX ...) must be used.
+ */
+export function isInternationalCoverageText(
+  text: string,
+  filename?: string
+): boolean {
+  const combined = `${filename ?? ''}\n${text}`;
+  const norm = normalizeForMatch(combined);
+  return (
+    /\blivret\s+eti\b|\beti\s*\+|\beti\s+plus\b|\btcs\s+(?:monde|europe)?\s*eti\b|\beti\s+(?:monde|europe)\b|\bmonde\s+eti\b|eti[- ]schutzbrief|libretto\s+eti/i.test(
+      norm
+    ) ||
+    /couverture\s+(?:internationale|monde)|assistance\s+(?:internationale|monde|voyage|a\s+l['’]?etranger)|valable\s+(?:dans\s+le\s+)?monde|monde\s+entier|protection\s+voyage|rapatriement|centrale\s+d['’]alarme\s+eti|weltweit(?:e|er)?|worldwide\s+(?:cover|assistance)/i.test(
+      norm
+    )
+  );
 }
 
 /**

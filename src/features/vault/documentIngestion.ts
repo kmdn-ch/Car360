@@ -4,17 +4,20 @@ import type {
   VaultDocumentMeta,
 } from '../../domain/schemas';
 import {
+  DocumentSecurityError,
   ExtractionPipeline,
   buildOcrResultFromPages,
+  validateUploadedFileSecurity,
   type AnyExtractionEnvelope,
   type DocumentOcrResult,
+  type FileSecurityRejectionCode,
 } from '../../intelligence';
 import type { EncryptedDocumentVault } from '../../storage';
 import { readFileAsBytes } from '../../shared/utils/files';
 import { createId } from '../../shared/utils/format';
 
 export const DOCUMENT_IMPORT_ACCEPT =
-  '.pdf,.jpg,.jpeg,.png,.txt,application/pdf,image/jpeg,image/png';
+  '.pdf,.jpg,.jpeg,.png,.webp,.txt,application/pdf,image/jpeg,image/png,image/webp,text/plain';
 
 export interface IngestedDocumentResult {
   meta: VaultDocumentMeta;
@@ -22,6 +25,28 @@ export interface IngestedDocumentResult {
   ocrResult: DocumentOcrResult | null;
   needsOcr: boolean;
   errorMessage?: string;
+}
+
+export function getSecurityRejectionI18nKey(
+  reasonCode: FileSecurityRejectionCode
+): string {
+  switch (reasonCode) {
+    case 'pdf_active_script':
+    case 'embedded_script':
+      return 'vault.security.rejectedScript';
+    case 'executable_binary':
+    case 'dangerous_extension':
+    case 'dangerous_mime':
+      return 'vault.security.rejectedExecutable';
+    case 'magic_mismatch':
+      return 'vault.security.rejectedSignature';
+    case 'file_too_large':
+      return 'vault.security.rejectedTooLarge';
+    case 'empty_file':
+      return 'vault.security.rejectedEmpty';
+    default:
+      return 'vault.security.rejectedFormat';
+  }
 }
 
 const sharedPipeline = new ExtractionPipeline();
@@ -160,7 +185,22 @@ export async function ingestAndAnalyzeFile(params: {
   const documentId = createId('doc');
   const nowIso = new Date().toISOString();
   const bytes = await readFileAsBytes(file);
-  const mimeType = file.type || 'application/octet-stream';
+  const declaredMime = file.type || 'application/octet-stream';
+
+  // Strict security gate BEFORE storing or parsing anything
+  const security = validateUploadedFileSecurity({
+    filename: file.name,
+    mimeType: declaredMime,
+    bytes,
+    allowPdf: true,
+    allowImages: true,
+    allowText: true,
+  });
+  if (!security.safe) {
+    throw new DocumentSecurityError(security.reasonCode, security.detail);
+  }
+
+  const mimeType = security.canonicalMimeType;
 
   const { sha256, sizeBytes } = await vault.putDocument(
     documentId,
@@ -236,10 +276,22 @@ export async function reanalyzeVaultDocument(params: {
   );
   if (!decrypted) return null;
 
+  const security = validateUploadedFileSecurity({
+    filename: params.meta.originalFilename,
+    mimeType: decrypted.mimeType,
+    bytes: decrypted.bytes,
+    allowPdf: true,
+    allowImages: true,
+    allowText: true,
+  });
+  if (!security.safe) {
+    throw new DocumentSecurityError(security.reasonCode, security.detail);
+  }
+
   const analyzed = await analyzeBytesInternal({
     documentId: params.meta.id,
     filename: params.meta.originalFilename,
-    mimeType: decrypted.mimeType,
+    mimeType: security.canonicalMimeType,
     bytes: decrypted.bytes,
     hintKind: params.hintKind,
     countryCode: params.countryCode,

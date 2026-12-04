@@ -16,10 +16,15 @@ import type {
   FuelType,
   InsurancePolicyExtraction,
   MaintenanceInvoiceExtraction,
+  PolicyRole,
   VehicleRegistrationExtraction,
   WarrantyExtraction,
 } from '../../domain/schemas';
 import type { AnyExtractionEnvelope, DocumentOcrResult } from '../../intelligence';
+import {
+  CoverageListEditor,
+  type EditableCoverageItem,
+} from '../insurance/CoverageListEditor';
 import { BrandBadge } from '../../shared/components/BrandBadge';
 import {
   Field,
@@ -135,15 +140,24 @@ export const ExtractionReviewModal: React.FC<ExtractionReviewModalProps> = ({
                       (item) => item.id === e.target.value
                     );
                     if (!preset) return;
+                    const primaryPhone =
+                      preset.isInternationalPrimary && preset.claimsPhoneAbroad
+                        ? preset.claimsPhoneAbroad
+                        : preset.claimsPhoneLocal;
                     updateIns({
                       insurerName: {
                         ...p.insurerName,
                         value: preset.name,
                         confidence: 1,
                       },
+                      policyRole: {
+                        ...p.policyRole,
+                        value: preset.defaultRole,
+                        confidence: 1,
+                      },
                       emergencyPhoneLocal: {
                         ...p.emergencyPhoneLocal,
-                        value: preset.claimsPhoneLocal,
+                        value: primaryPhone,
                         confidence: 1,
                       },
                       emergencyPhoneAbroad: preset.claimsPhoneAbroad
@@ -161,7 +175,7 @@ export const ExtractionReviewModal: React.FC<ExtractionReviewModalProps> = ({
                   </option>
                   {countryInsurers.map((preset) => (
                     <option key={preset.id} value={preset.id}>
-                      {preset.name} ({preset.claimsPhoneLocal})
+                      {preset.name}
                     </option>
                   ))}
                 </select>
@@ -196,6 +210,35 @@ export const ExtractionReviewModal: React.FC<ExtractionReviewModalProps> = ({
                 pageNumber={p.insurerName.provenance?.pageNumber}
               />
             </div>
+            <Field label={t('insurance.form.role')}>
+              <select
+                className={selectClass}
+                value={p.policyRole.value ?? 'primary_auto'}
+                onChange={(e) =>
+                  updateIns({
+                    policyRole: {
+                      ...p.policyRole,
+                      value: e.target.value as PolicyRole,
+                      confidence: 1,
+                    },
+                  })
+                }
+              >
+                {(
+                  [
+                    'primary_auto',
+                    'complementary',
+                    'roadside',
+                    'legal',
+                    'other',
+                  ] as PolicyRole[]
+                ).map((role) => (
+                  <option key={role} value={role}>
+                    {t(`insurance.roles.${role}`)}
+                  </option>
+                ))}
+              </select>
+            </Field>
             <div className="grid grid-cols-2 gap-2.5">
               <Field label={t('insurance.form.policyNumber')}>
                 <input
@@ -261,46 +304,64 @@ export const ExtractionReviewModal: React.FC<ExtractionReviewModalProps> = ({
                 />
               </Field>
             </div>
-            <Field label={t('insurance.form.claimsPhone')}>
-              <input
-                type="tel"
-                className={inputClass}
-                value={p.emergencyPhoneLocal.value ?? ''}
-                onChange={(e) =>
+            <div className="grid grid-cols-2 gap-2.5">
+              <Field label={t('insurance.form.claimsPhone')}>
+                <input
+                  type="tel"
+                  className={inputClass}
+                  value={p.emergencyPhoneLocal.value ?? ''}
+                  onChange={(e) =>
+                    updateIns({
+                      emergencyPhoneLocal: {
+                        ...p.emergencyPhoneLocal,
+                        value: e.target.value || null,
+                      },
+                    })
+                  }
+                />
+              </Field>
+              <Field label={t('insurance.form.abroadPhone')}>
+                <input
+                  type="tel"
+                  className={inputClass}
+                  placeholder="+41 ..."
+                  value={p.emergencyPhoneAbroad.value ?? ''}
+                  onChange={(e) =>
+                    updateIns({
+                      emergencyPhoneAbroad: {
+                        ...p.emergencyPhoneAbroad,
+                        value: e.target.value || null,
+                      },
+                    })
+                  }
+                />
+              </Field>
+            </div>
+            <div className="border-t border-white/[0.08] pt-2.5 space-y-2 text-xs text-slate-400">
+              <div className="flex items-center justify-between">
+                <span>
+                  {t('vault.review.coveragesDetected', {
+                    count: p.coverages.length,
+                  })}
+                </span>
+              </div>
+              <CoverageListEditor
+                compact
+                currency={p.currency.value ?? 'CHF'}
+                coverages={p.coverages}
+                onChange={(nextCoverages: EditableCoverageItem[]) =>
                   updateIns({
-                    emergencyPhoneLocal: {
-                      ...p.emergencyPhoneLocal,
-                      value: e.target.value || null,
-                    },
+                    coverages: nextCoverages.map((cov, idx) => ({
+                      ...cov,
+                      label:
+                        cov.label.trim() ||
+                        t(`insurance.coverageCategories.${cov.category}`),
+                      confidence: p.coverages[idx]?.confidence ?? 1,
+                      provenance: p.coverages[idx]?.provenance,
+                    })),
                   })
                 }
               />
-            </Field>
-            <div className="border-t border-white/[0.08] pt-2.5 space-y-1.5 text-xs text-slate-400">
-              <div>
-                {t('vault.review.coveragesDetected', {
-                  count: p.coverages.length,
-                })}
-              </div>
-              {p.coverages.length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {p.coverages.map((cov, idx) => (
-                    <span
-                      key={`${cov.category}-${idx}`}
-                      className={`rounded-[4px] border px-2 py-0.5 text-[10px] ${
-                        cov.isCovered
-                          ? 'border-white/[0.12] bg-[#0E131E] text-slate-200'
-                          : 'border-rose-500/30 bg-rose-500/10 text-rose-300'
-                      }`}
-                    >
-                      {cov.label}
-                      {cov.deductibleAmount !== null
-                        ? ` (${cov.deductibleAmount})`
-                        : ''}
-                    </span>
-                  ))}
-                </div>
-              )}
             </div>
           </div>
         );
@@ -354,7 +415,7 @@ export const ExtractionReviewModal: React.FC<ExtractionReviewModalProps> = ({
                   </option>
                   {countryLenders.map((preset) => (
                     <option key={preset.id} value={preset.id}>
-                      {preset.name} ({preset.phone})
+                      {preset.name}
                     </option>
                   ))}
                 </select>

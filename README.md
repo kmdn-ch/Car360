@@ -80,8 +80,6 @@ Voir [PRIVACY.md](./PRIVACY.md) et [SECURITY.md](./SECURITY.md).
 - **Architecture globale** : [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md)
 - **Bridges natifs Android / iOS** : [docs/NATIVE-BRIDGES.md](./docs/NATIVE-BRIDGES.md)
 - **Schémas d'extraction documentaire** : [docs/schemas/extraction-contracts.md](./docs/schemas/extraction-contracts.md)
-- **Mémoire projet, ADR & Feuille de route** : [docs/memory/README.md](./docs/memory/README.md)
-- **Configuration Gemini / Antigravity** : [GEMINI.md](./GEMINI.md)
 
 ---
 

@@ -1,9 +1,21 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { Download, FileUp, RefreshCw, Trash2 } from 'lucide-react';
+import {
+  AlertTriangle,
+  Download,
+  FileUp,
+  RefreshCw,
+  ShieldAlert,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useGarage } from '../../app/GarageProvider';
 import type { DocumentKind, VaultDocumentMeta } from '../../domain/schemas';
-import { primaryBtnClass } from '../../shared/components/FormPrimitives';
+import {
+  primaryBtnClass,
+  secondaryBtnClass,
+} from '../../shared/components/FormPrimitives';
+import { Modal } from '../../shared/components/Modal';
 import { triggerBlobDownload } from '../../shared/utils/files';
 import { formatDateDisplay } from '../../shared/utils/format';
 import { DOCUMENT_IMPORT_ACCEPT } from './documentIngestion';
@@ -26,6 +38,8 @@ export const DocumentsVaultView: React.FC = () => {
     vault,
     isAnalyzingDocument,
     analysisStage: globalAnalysisStage,
+    uploadSecurityError,
+    clearUploadSecurityError,
     updateState,
     ingestDocumentForActiveVehicle,
     reanalyzeStoredDocument,
@@ -35,6 +49,9 @@ export const DocumentsVaultView: React.FC = () => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [filter, setFilter] = useState<'all' | DocumentKind>('all');
   const [reanalyzingId, setReanalyzingId] = useState<string | null>(null);
+  const [pendingDeleteDoc, setPendingDeleteDoc] =
+    useState<VaultDocumentMeta | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
   const analyzing = isAnalyzingDocument;
   const analysisStage = globalAnalysisStage;
 
@@ -93,12 +110,22 @@ export const DocumentsVaultView: React.FC = () => {
     }
   };
 
-  const handleDelete = async (doc: VaultDocumentMeta) => {
-    await vault.deleteDocument(doc.id);
-    await updateState((prev) => ({
-      ...prev,
-      vaultDocuments: prev.vaultDocuments.filter((d) => d.id !== doc.id),
-    }));
+  const handleConfirmDelete = async () => {
+    if (!pendingDeleteDoc || isDeleting) return;
+    setIsDeleting(true);
+    try {
+      await vault.deleteDocument(pendingDeleteDoc.id);
+      await updateState((prev) => ({
+        ...prev,
+        vaultDocuments: prev.vaultDocuments.filter(
+          (d) => d.id !== pendingDeleteDoc.id
+        ),
+      }));
+      setPendingDeleteDoc(null);
+      showToast(t('vault.deletedToast'));
+    } finally {
+      setIsDeleting(false);
+    }
   };
 
   return (
@@ -126,6 +153,26 @@ export const DocumentsVaultView: React.FC = () => {
           className="rounded-[4px] border border-[#2F6BFF]/35 bg-[#2F6BFF]/10 px-3 py-2 text-[11px] text-blue-200"
         >
           {t('vault.analysisLockedHint')}
+        </div>
+      )}
+
+      {uploadSecurityError && (
+        <div
+          role="alert"
+          className="flex items-start justify-between gap-2 rounded-[4px] border border-rose-500/45 bg-rose-500/10 px-3 py-2.5 text-xs text-rose-100"
+        >
+          <div className="flex items-start gap-2 min-w-0">
+            <ShieldAlert className="h-4 w-4 shrink-0 text-rose-400 mt-0.5" />
+            <span className="leading-relaxed">{uploadSecurityError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={clearUploadSecurityError}
+            aria-label={t('common.close')}
+            className="shrink-0 rounded-[4px] p-0.5 text-rose-300 hover:text-white cursor-pointer"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
         </div>
       )}
 
@@ -207,7 +254,7 @@ export const DocumentsVaultView: React.FC = () => {
                 <button
                   type="button"
                   disabled={analyzing}
-                  onClick={() => handleDelete(doc)}
+                  onClick={() => setPendingDeleteDoc(doc)}
                   aria-label={t('common.delete')}
                   className="rounded-[4px] p-1.5 text-slate-500 hover:text-rose-400 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                 >
@@ -218,6 +265,46 @@ export const DocumentsVaultView: React.FC = () => {
           ))}
         </div>
       )}
+
+      {/* Permanent Document Deletion Confirmation Modal */}
+      <Modal
+        open={Boolean(pendingDeleteDoc)}
+        title={t('vault.deleteConfirmTitle')}
+        subtitle={pendingDeleteDoc?.originalFilename}
+        onClose={() => {
+          if (!isDeleting) setPendingDeleteDoc(null);
+        }}
+      >
+        <div className="space-y-4">
+          <div className="flex items-start gap-2.5 rounded-[6px] border border-rose-500/35 bg-rose-500/10 p-3 text-xs text-rose-100">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-rose-400 mt-0.5" />
+            <p className="leading-relaxed">
+              {t('vault.deleteConfirmText', {
+                name: pendingDeleteDoc?.title ?? '',
+              })}
+            </p>
+          </div>
+          <div className="grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              disabled={isDeleting}
+              onClick={() => setPendingDeleteDoc(null)}
+              className={secondaryBtnClass}
+            >
+              {t('common.cancel')}
+            </button>
+            <button
+              type="button"
+              disabled={isDeleting}
+              onClick={() => void handleConfirmDelete()}
+              className="inline-flex min-h-[40px] items-center justify-center gap-2 rounded-[6px] bg-rose-600 px-3 text-xs font-semibold text-white hover:bg-rose-500 disabled:opacity-50 cursor-pointer"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              {t('vault.deleteConfirmBtn')}
+            </button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 };

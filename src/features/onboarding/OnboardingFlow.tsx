@@ -25,7 +25,10 @@ import type {
   Vehicle,
   VehicleRegistrationExtraction,
 } from '../../domain/schemas';
-import { applyValidatedExtractionToGarage } from '../../intelligence';
+import {
+  DocumentSecurityError,
+  applyValidatedExtractionToGarage,
+} from '../../intelligence';
 import {
   Field,
   inputClass,
@@ -35,6 +38,8 @@ import {
 } from '../../shared/components/FormPrimitives';
 import { createId, todayIsoDate } from '../../shared/utils/format';
 import {
+  DOCUMENT_IMPORT_ACCEPT,
+  getSecurityRejectionI18nKey,
   ingestAndAnalyzeFile,
   reanalyzeExtractedText,
   type IngestedDocumentResult,
@@ -72,6 +77,9 @@ export const OnboardingFlow: React.FC = () => {
   const [firstRegDate, setFirstRegDate] = useState('');
   const [showOptional, setShowOptional] = useState(false);
   const [scanMessage, setScanMessage] = useState<string | null>(null);
+  const [uploadSecurityError, setUploadSecurityError] = useState<string | null>(
+    null
+  );
   const [analyzing, setAnalyzing] = useState(false);
 
   const [importedDocsCount, setImportedDocsCount] = useState(0);
@@ -126,6 +134,10 @@ export const OnboardingFlow: React.FC = () => {
         );
       } else {
         setScanMessage(t('onboarding.scanLowText'));
+      }
+    } catch (err) {
+      if (err instanceof DocumentSecurityError) {
+        setScanMessage(t(getSecurityRejectionI18nKey(err.reasonCode)));
       }
     } finally {
       setAnalyzing(false);
@@ -189,12 +201,14 @@ export const OnboardingFlow: React.FC = () => {
     e.target.value = '';
     if (!file) return;
     setAnalyzing(true);
+    setUploadSecurityError(null);
     try {
       const result = await ingestAndAnalyzeFile({
         file,
         vehicleId,
         vault,
         countryCode,
+        knownPlateNumber: plateNumber.trim() || undefined,
       });
       await updateState((prev) => ({
         ...prev,
@@ -202,6 +216,10 @@ export const OnboardingFlow: React.FC = () => {
       }));
       if (result.envelope) {
         setReviewItem({ filename: file.name, result });
+      }
+    } catch (err) {
+      if (err instanceof DocumentSecurityError) {
+        setUploadSecurityError(t(getSecurityRejectionI18nKey(err.reasonCode)));
       }
     } finally {
       setAnalyzing(false);
@@ -496,7 +514,7 @@ export const OnboardingFlow: React.FC = () => {
               <input
                 ref={contractInputRef}
                 type="file"
-                accept=".pdf,.jpg,.jpeg,.png,.txt,application/pdf,image/jpeg,image/png"
+                accept={DOCUMENT_IMPORT_ACCEPT}
                 onChange={handleContractUpload}
                 className="hidden"
               />
@@ -511,6 +529,15 @@ export const OnboardingFlow: React.FC = () => {
                   {analyzing ? t('vault.analyzing') : t('vault.uploadCta')}
                 </span>
               </button>
+
+              {uploadSecurityError && (
+                <div
+                  role="alert"
+                  className="rounded-[4px] border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200"
+                >
+                  {uploadSecurityError}
+                </div>
+              )}
 
               {importedDocsCount > 0 && (
                 <div className="flex items-center gap-2 border-l-2 border-emerald-500 pl-3 text-xs text-emerald-300">

@@ -286,7 +286,7 @@ export function extractPlateNumber(text: string): string | null {
 
 export function extractPhones(text: string): string[] {
   const regex =
-    /(?:\+\d{2}[\s.-]?(?:\(0\))?[\s.-]?\d{2,3}(?:[\s.-]?\d{2,3}){2,4}|\b0(?:800|844|848|58|21|22|44|31)[\s.-]?\d{3}[\s.-]?\d{2,3}(?:[\s.-]?\d{2})?\b)/g;
+    /(?:(?:\+|00)\d{2}[\s.-]?(?:\(0\))?[\s.-]?\d{2,3}(?:[\s.-]?\d{2,3}){2,4}|\b00800(?:[\s.-]?\d{2,4}){2,4}\b|\b0(?:800|844|848|58|21|22|44|31)[\s.-]?\d{3}[\s.-]?\d{2,3}(?:[\s.-]?\d{2})?\b)/g;
   const found = text.match(regex) ?? [];
   const normalized: string[] = [];
   for (const raw of found) {
@@ -418,10 +418,10 @@ export function detectDocumentKind(text: string): DocumentKind {
       [/1[èe]re mise en circulation|erste inverkehrsetzung|champ\s*36|genre de v[ée]hicule|r[ée]ception par type/i, 3],
     ],
     insurance_policy: [
-      [/police d['’]assurance|contrat d['’]assurance|assurance\s+(?:auto(?:mobile)?|voiture|v[ée]hicules?|casco|rc)|attestation d['’]assurance|certificat d['’]assurance|preneur d['’]assurance|versicherungspolice|versicherungsvertrag|motorfahrzeugversicherung|autoversicherung|polizza\s+(?:di\s+)?assicurazione|insurance\s+(?:policy|contract)|car\s+insurance/i, 8],
+      [/police d['’]assurance|contrat d['’]assurance|assurance\s+(?:auto(?:mobile)?|voiture|v[ée]hicules?|casco|rc|voyage)|attestation d['’]assurance|certificat d['’]assurance|preneur d['’]assurance|livret\s+eti|\beti\s*\+|eti[- ]schutzbrief|libretto\s+eti|touring\s+club\s+suisse|versicherungspolice|versicherungsvertrag|motorfahrzeugversicherung|autoversicherung|polizza\s+(?:di\s+)?assicurazione|insurance\s+(?:policy|contract)|car\s+insurance/i, 8],
       [/responsabilit[ée]\s+civile|haftpflicht(?:versicherung)?|responsabilit[àa]\s+civile|third[- ]party\s+liability/i, 4],
       [/casco\s+(?:partielle|compl[èe]te|collision)|teilkasko|vollkasko|tous\s+risques|comprehensive\s+cover/i, 5],
-      [/bris\s+de\s+glace|dommages?\s+de\s+parc(?:king)?|parkschaden|glasbruch|n[ée]gligence\s+grave|faute\s+grave|protection\s+(?:de\s+)?bonus|bonusschutz|protection\s+juridique|assistance\s+(?:d[ée]pannage|24)/i, 3],
+      [/bris\s+de\s+glace|dommages?\s+de\s+parc(?:king)?|parkschaden|glasbruch|n[ée]gligence\s+grave|faute\s+grave|protection\s+(?:de\s+)?bonus|bonusschutz|protection\s+juridique|assistance\s+(?:d[ée]pannage|24|monde|voyage|internationale)|rapatriement|frais\s+d['’]annulation/i, 3],
       [/franchise|selbstbehalt|deductible|prime\s+(?:annuelle|mensuelle|totale|nette|d['’]assurance)|cotisation\s+(?:annuelle|d['’]assurance)|jahrespr[äa]mie|sinistre|schadenfall|carte\s+verte|\bcga\b|conditions\s+g[ée]n[ée]rales\s+d['’]assurance|assureur/i, 3],
     ],
     financing_contract: [

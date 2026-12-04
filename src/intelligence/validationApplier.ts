@@ -135,7 +135,10 @@ function applyInsurancePolicy(
     paymentInterval: payload.paymentInterval.value ?? undefined,
     emergencyPhoneLocal: payload.emergencyPhoneLocal.value ?? undefined,
     emergencyPhoneAbroad: payload.emergencyPhoneAbroad.value ?? undefined,
-    claimsPhone: payload.emergencyPhoneLocal.value ?? undefined,
+    claimsPhone:
+      payload.emergencyPhoneLocal.value ??
+      payload.emergencyPhoneAbroad.value ??
+      undefined,
     claimsEmail: payload.claimsEmail.value ?? undefined,
     cgaVersion: payload.cgaVersion.value ?? undefined,
     coverages: payload.coverages.map((c, idx) => ({

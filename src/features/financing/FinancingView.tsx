@@ -409,7 +409,7 @@ export const FinancingView: React.FC = () => {
                 <option value="">{t('financing.lenderPresetPlaceholder')}</option>
                 {countryLenders.map((preset) => (
                   <option key={preset.id} value={preset.id}>
-                    {preset.name} ({preset.phone})
+                    {preset.name}
                   </option>
                 ))}
               </select>

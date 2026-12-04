@@ -1,4 +1,5 @@
 export * from './types';
+export * from './fileSecurity';
 export * from './localOcrEngine';
 export * from './pdfExtractor';
 export * from './primitives';

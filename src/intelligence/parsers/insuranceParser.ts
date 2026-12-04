@@ -1,6 +1,8 @@
 import {
   detectInsurerPresetInText,
   findInsurerPresetByName,
+  formatPhoneToInternational,
+  isInternationalCoverageText,
   isValidInsurerName,
 } from '../../domain/presets/insurers';
 import type {
@@ -63,7 +65,7 @@ const COVERAGE_MATCHERS: CoverageMatcher[] = [
   {
     category: 'roadside',
     defaultLabel: 'Assistance dépannage',
-    regex: /assistance\s+d[ée]pannage|assistance\s*24|d[ée]pannage|pannenhilfe|roadside/i,
+    regex: /assistance\s+(?:d[ée]pannage|24|monde|voyage|internationale|[ée]tranger)|d[ée]pannage|pannenhilfe|roadside|livret\s+eti|\beti\s*\+|eti[- ]schutzbrief|libretto\s+eti|rapatriement/i,
   },
   {
     category: 'legal_protection',
@@ -187,6 +189,97 @@ function isLikelyPersonalMobile(phone: string): boolean {
   return false;
 }
 
+const PRIMARY_POLICY_LABEL_BODY =
+  "(?:n[°o]\\s*(?:de\\s+|d['’])?(?:police|contrat|assurance)|num[ée]ro\\s+(?:de\\s+|d['’])?(?:police|contrat|assurance)|(?:police|contrat)(?:\\s+(?:d['’]assurance|auto(?:mobile)?|v[ée]hicule|voyage)){0,2}\\s*(?:n[°o]|nr\\.?|:)|\\bpolice\\s+(?=\\d)|policen-?nr\\.?|policennummer|police-?nr\\.?|vertrags-?nr\\.?|vertragsnummer|vertrag\\s*nr\\.?|polizza\\s*(?:n\\.?|:)|numero\\s+di\\s+polizza|policy\\s*(?:no\\.?|number|#|:)|contract\\s*(?:no\\.?|number|#|:))";
+
+const SECONDARY_POLICY_LABEL_BODY =
+  "(?:n[°o]\\s*(?:de\\s+|d['’])?(?:membre|soci[ée]taire|adh[ée]rent|livret|client|r[ée]f[ée]rence|carte|dossier)|num[ée]ro\\s+(?:de\\s+|d['’])?(?:membre|soci[ée]taire|adh[ée]rent|livret|client|r[ée]f[ée]rence)|(?:membre|soci[ée]taire|livret\\s*eti|eti|client)\\s*(?:n[°o]|nr\\.?|:)|mitglieder?(?:nummer|-?nr\\.?)|kunden(?:nummer|-?nr\\.?)|numero\\s+socio|member\\s*(?:no\\.?|number|#))";
+
+const PRIMARY_POLICY_INLINE_RE = new RegExp(
+  `(?:^|[\\s(|;])${PRIMARY_POLICY_LABEL_BODY}\\s*[:.\\-#]?\\s*([^\\n]+)`,
+  'i'
+);
+const SECONDARY_POLICY_INLINE_RE = new RegExp(
+  `(?:^|[\\s(|;])${SECONDARY_POLICY_LABEL_BODY}\\s*[:.\\-#]?\\s*([^\\n]+)`,
+  'i'
+);
+const PRIMARY_POLICY_HEADER_RE = new RegExp(
+  `^${PRIMARY_POLICY_LABEL_BODY}\\s*[:.\\-#]?$`,
+  'i'
+);
+const SECONDARY_POLICY_HEADER_RE = new RegExp(
+  `^${SECONDARY_POLICY_LABEL_BODY}\\s*[:.\\-#]?$`,
+  'i'
+);
+
+const STANDALONE_DATE_TOKEN_RE =
+  /^(?:\d{1,2}[./-]\d{1,2}[./-]\d{2,4}|\d{4}-\d{2}-\d{2})$/;
+const PHONE_LIKE_ID_RE =
+  /^(?:\+|00)\d|^(?:0800|0848|0844|058|044|031|021|022|07[6-9])[\s.-]?\d{3}/;
+const CURRENCY_AMOUNT_TOKEN_RE =
+  /^(?:CHF|EUR|Fr\.?|€)|\d(?:['’]\d{3})*[.,]\d{2}$|\.[–-]$/i;
+
+function extractPolicyNumberCandidate(
+  raw: string,
+  knownPlateNumber?: string
+): string | null {
+  const firstCol = raw.split(/\s{2,}|[|;\t]/)[0]?.trim() ?? '';
+  if (!firstCol) return null;
+
+  // Strip leading punctuation or stray "n°"
+  const stripped = firstCol.replace(/^(?:n[°o]\.?|nr\.?|[:.\-#\s])+/i, '').trim();
+  if (!stripped) return null;
+
+  const words = stripped.split(/\s+/);
+  const picked: string[] = [];
+
+  for (let i = 0; i < words.length && picked.length < 4; i += 1) {
+    const token = (words[i] ?? '').replace(/[,;:]+$/, '');
+    if (!token) break;
+    if (STANDALONE_DATE_TOKEN_RE.test(token)) break;
+    if (/^(?:chf|eur|fr\.?|du|au|d[èe]s|valable|plaque|contrat|police|dur[ée]e|prime)$/i.test(token)) {
+      break;
+    }
+
+    if (picked.length === 0) {
+      // First token must be an identifier fragment (digits or short uppercase prefix like CH/ETI/P)
+      if (!/^[A-Z0-9][A-Z0-9'’\-/.]*$/i.test(token)) break;
+      if (!/\d/.test(token) && !/^[A-Z]{1,4}[-/.]?$/i.test(token)) break;
+      picked.push(token);
+    } else {
+      // Only keep subsequent space-separated chunks if they are numeric/id groups (e.g. "12 345 678" or "CH 123456")
+      if (!/^[A-Z0-9\-/.]{1,10}$/i.test(token) || !/\d/.test(token)) break;
+      // Avoid merging a Swiss/EU license plate sitting right after a valid numeric ID
+      const candidateSoFar = picked.join(' ');
+      if (
+        /\d{4,}/.test(candidateSoFar.replace(/\D/g, '')) &&
+        /^[A-Z]{2}$/i.test(token)
+      ) {
+        break;
+      }
+      picked.push(token);
+    }
+  }
+
+  const candidate = picked.join(' ').replace(/[.\-/]+$/, '').trim();
+  if (candidate.length < 4 || candidate.length > 32) return null;
+
+  const digitCount = (candidate.match(/\d/g) ?? []).length;
+  // Require >= 5 digits, OR >= 4 digits with an alpha/separator prefix (rejects bare 4-digit years/ZIPs like "2026" or "1000")
+  if (digitCount < 5 && !(digitCount >= 4 && /[A-Z\-/.]/i.test(candidate))) {
+    return null;
+  }
+
+  if (STANDALONE_DATE_TOKEN_RE.test(candidate) && parseFlexibleDate(candidate)) {
+    return null;
+  }
+  if (PHONE_LIKE_ID_RE.test(candidate)) return null;
+  if (CURRENCY_AMOUNT_TOKEN_RE.test(candidate)) return null;
+  if (isLikelyLicensePlate(candidate, knownPlateNumber)) return null;
+
+  return candidate;
+}
+
 /**
  * Deterministic multi-insurer policy extractor covering premiums, dates,
  * deductibles, limits, bonus protection, exclusions, and emergency phones.
@@ -230,8 +323,49 @@ export function parseInsurancePolicy(
   const exclusionList: string[] = [];
 
   let fallbackPhone: { phone: string; pageNumber: number; line: string } | null = null;
+  let secondaryPolicyNumber = emptyField<string>();
 
   for (const page of ocr.pages) {
+    // Geometric PDF table scan for key-value and columnar policy/member numbers
+    if (!policyNumber.value && page.tables) {
+      for (const table of page.tables) {
+        for (let r = 0; r < table.length; r += 1) {
+          const row = table[r] ?? [];
+          for (let c = 0; c < row.length; c += 1) {
+            const cell = (row[c] ?? '').trim();
+            if (!cell) continue;
+            const isPrimaryCell = PRIMARY_POLICY_HEADER_RE.test(cell);
+            const isSecondaryCell =
+              !isPrimaryCell && SECONDARY_POLICY_HEADER_RE.test(cell);
+            if (!isPrimaryCell && !isSecondaryCell) continue;
+
+            const rightCell = row[c + 1]?.trim() ?? '';
+            const belowCell = table[r + 1]?.[c]?.trim() ?? '';
+            const cand =
+              extractPolicyNumberCandidate(rightCell, options?.knownPlateNumber) ??
+              extractPolicyNumberCandidate(belowCell, options?.knownPlateNumber);
+            if (cand) {
+              if (isPrimaryCell && !policyNumber.value) {
+                policyNumber = makeField(
+                  cand,
+                  0.94,
+                  page.pageNumber,
+                  `${cell}: ${cand}`
+                );
+              } else if (isSecondaryCell && !secondaryPolicyNumber.value) {
+                secondaryPolicyNumber = makeField(
+                  cand,
+                  0.88,
+                  page.pageNumber,
+                  `${cell}: ${cand}`
+                );
+              }
+            }
+          }
+        }
+      }
+    }
+
     // Combine native rawText lines with structured geometric (x, y) PDF table rows
     const rawLines = page.rawText
       .split(/\r?\n/)
@@ -268,45 +402,70 @@ export function parseInsurancePolicy(
         }
       }
 
-      if (!policyNumber.value) {
+      if (!policyNumber.value || !secondaryPolicyNumber.value) {
         const isPlateOnlyLine =
           /(?:plaque|immatriculation|kontrollschild|targa|n[°o]\s*de\s*plaque)/i.test(
             line
           ) &&
-          !/(?:police|contrat|policen-?nr|vertrags-?nr|policy|contract)/i.test(
+          !/(?:police|contrat|policen-?nr|vertrags-?nr|policy|contract|membre|livret|eti|soci[ée]taire|client)/i.test(
             line
           );
         if (!isPlateOnlyLine) {
-          const pol = line.match(
-            /(?:n[°o]\s*(?:de\s*)?(?:police|contrat)|num[ée]ro\s+(?:de\s*)?(?:police|contrat)|(?:police|contrat)\s*n[°o]|policen-?nr\.?|vertrags-?nr\.?|policy\s*(?:no|number|#)|contract\s*(?:no|number|#))\s*[:.]?\s*([^\n]+)/i
-          );
-          if (pol?.[1]) {
-            const firstCol = pol[1].split(/\s{2,}|[|;\t]/)[0]?.trim() ?? '';
-            const tokenMatch = firstCol.match(
-              /^([A-Z0-9'’\-/.]+(?:[ -][A-Z0-9'’\-/.]+){0,3})/i
-            );
-            const candidate = tokenMatch?.[1]?.trim() ?? '';
-            if (
-              candidate.length >= 4 &&
-              /\d/.test(candidate) &&
-              !isLikelyLicensePlate(candidate, options?.knownPlateNumber)
-            ) {
-              policyNumber = makeField(candidate, 0.94, page.pageNumber, line);
+          if (!policyNumber.value) {
+            const primInline = line.match(PRIMARY_POLICY_INLINE_RE);
+            const primCand = primInline?.[1]
+              ? extractPolicyNumberCandidate(
+                  primInline[1],
+                  options?.knownPlateNumber
+                )
+              : null;
+            if (primCand) {
+              policyNumber = makeField(primCand, 0.94, page.pageNumber, line);
+            } else if (PRIMARY_POLICY_HEADER_RE.test(line)) {
+              const nextCand = extractPolicyNumberCandidate(
+                nextLine,
+                options?.knownPlateNumber
+              );
+              if (nextCand) {
+                policyNumber = makeField(
+                  nextCand,
+                  0.91,
+                  page.pageNumber,
+                  `${line} ${nextLine}`
+                );
+              }
             }
-          } else if (
-            /^(?:n[°o]\s*(?:de\s*)?(?:police|contrat)|num[ée]ro\s+(?:de\s*)?(?:police|contrat)|policen-?nr\.?|vertrags-?nr\.?|policy\s*(?:no|number)|contract\s*(?:no|number))\s*[:.]?$/i.test(
-              line
-            ) &&
-            /^[A-Z0-9'’\-/. ]{4,32}$/i.test(nextLine) &&
-            /\d/.test(nextLine) &&
-            !isLikelyLicensePlate(nextLine, options?.knownPlateNumber)
-          ) {
-            policyNumber = makeField(
-              nextLine.trim(),
-              0.9,
-              page.pageNumber,
-              `${line} ${nextLine}`
-            );
+          }
+
+          if (!policyNumber.value && !secondaryPolicyNumber.value) {
+            const secInline = line.match(SECONDARY_POLICY_INLINE_RE);
+            const secCand = secInline?.[1]
+              ? extractPolicyNumberCandidate(
+                  secInline[1],
+                  options?.knownPlateNumber
+                )
+              : null;
+            if (secCand) {
+              secondaryPolicyNumber = makeField(
+                secCand,
+                0.88,
+                page.pageNumber,
+                line
+              );
+            } else if (SECONDARY_POLICY_HEADER_RE.test(line)) {
+              const nextCand = extractPolicyNumberCandidate(
+                nextLine,
+                options?.knownPlateNumber
+              );
+              if (nextCand) {
+                secondaryPolicyNumber = makeField(
+                  nextCand,
+                  0.85,
+                  page.pageNumber,
+                  `${line} ${nextLine}`
+                );
+              }
+            }
           }
         }
       }
@@ -412,24 +571,45 @@ export function parseInsurancePolicy(
 
       // Phones & claims email (ignore policyholder personal mobile numbers)
       const phones = extractPhones(line);
-      if (phones.length > 0 && phones[0]) {
-        const isMobile = isLikelyPersonalMobile(phones[0]);
+      for (const rawPhone of phones) {
+        if (isLikelyPersonalMobile(rawPhone)) continue;
+        const normalizedPhone =
+          /^00[1-9]/.test(rawPhone) && !/^00800/.test(rawPhone)
+            ? `+${rawPhone.slice(2)}`
+            : rawPhone;
         if (
-          !isMobile &&
-          /[ée]tranger|ausland|abroad/i.test(line) &&
+          /[ée]tranger|international|monde|eti|ausland|abroad|worldwide|centrale\s+d['’]alarme/i.test(
+            line
+          ) &&
           !emergencyPhoneAbroad.value
         ) {
-          emergencyPhoneAbroad = makeField(phones[0], 0.9, page.pageNumber, line);
+          emergencyPhoneAbroad = makeField(
+            formatPhoneToInternational(
+              normalizedPhone,
+              options?.countryCode ?? 'CH'
+            ),
+            0.91,
+            page.pageNumber,
+            line
+          );
         } else if (
-          !isMobile &&
           /(?:sinistre|urgence|assistance|centrale|d[ée]pannage|schaden|claims|hotline|24\/7|24h)/i.test(
             line
           ) &&
           !emergencyPhoneLocal.value
         ) {
-          emergencyPhoneLocal = makeField(phones[0], 0.9, page.pageNumber, line);
-        } else if (!isMobile && !fallbackPhone) {
-          fallbackPhone = { phone: phones[0], pageNumber: page.pageNumber, line };
+          emergencyPhoneLocal = makeField(
+            normalizedPhone,
+            0.9,
+            page.pageNumber,
+            line
+          );
+        } else if (!fallbackPhone) {
+          fallbackPhone = {
+            phone: normalizedPhone,
+            pageNumber: page.pageNumber,
+            line,
+          };
         }
       }
 
@@ -507,12 +687,22 @@ export function parseInsurancePolicy(
     }
   }
 
+  if (!policyNumber.value && secondaryPolicyNumber.value) {
+    policyNumber = secondaryPolicyNumber;
+  }
+
   // Apply country insurer directory match (overrides weak/missing insurer & ensures up-to-date 24/7 claims phone)
   const resolvedPreset =
     matchedPreset ??
     (insurerName.value
       ? findInsurerPresetByName(insurerName.value, options?.countryCode)
       : null);
+
+  const isInternationalPolicy =
+    Boolean(resolvedPreset?.isInternationalPrimary) ||
+    isInternationalCoverageText(fullText, options?.filename);
+  const countryCodeForPhones: CountryCode =
+    resolvedPreset?.countryCode ?? options?.countryCode ?? 'CH';
 
   if (resolvedPreset) {
     if (!insurerName.value || insurerName.confidence < 0.85) {
@@ -523,20 +713,22 @@ export function parseInsurancePolicy(
         `Annuaire assureurs (${resolvedPreset.countryCode})`
       );
     }
-    if (!emergencyPhoneLocal.value) {
-      emergencyPhoneLocal = makeField(
-        resolvedPreset.claimsPhoneLocal,
-        0.92,
-        1,
-        `Numéro sinistres officiel (${resolvedPreset.name})`
-      );
-    }
     if (!emergencyPhoneAbroad.value && resolvedPreset.claimsPhoneAbroad) {
       emergencyPhoneAbroad = makeField(
         resolvedPreset.claimsPhoneAbroad,
+        0.93,
+        1,
+        `Numéro international officiel (${resolvedPreset.name})`
+      );
+    }
+    if (!emergencyPhoneLocal.value) {
+      emergencyPhoneLocal = makeField(
+        isInternationalPolicy && resolvedPreset.claimsPhoneAbroad
+          ? resolvedPreset.claimsPhoneAbroad
+          : resolvedPreset.claimsPhoneLocal,
         0.92,
         1,
-        `Numéro étranger officiel (${resolvedPreset.name})`
+        `Numéro sinistres officiel (${resolvedPreset.name})`
       );
     }
   }
@@ -548,6 +740,39 @@ export function parseInsurancePolicy(
       fallbackPhone.pageNumber,
       fallbackPhone.line
     );
+  }
+
+  // For international coverages (e.g. TCS Livret ETI / ETI+), ensure the primary emergency
+  // number uses the international format (+41 ...) instead of a domestic-only number (0800 ...)
+  if (isInternationalPolicy) {
+    if (
+      !emergencyPhoneAbroad.value &&
+      emergencyPhoneLocal.value &&
+      !/^0(?:800|848|844)\b/.test(emergencyPhoneLocal.value)
+    ) {
+      emergencyPhoneAbroad = makeField(
+        formatPhoneToInternational(
+          emergencyPhoneLocal.value,
+          countryCodeForPhones
+        ),
+        emergencyPhoneLocal.confidence,
+        emergencyPhoneLocal.provenance?.pageNumber ?? 1,
+        emergencyPhoneLocal.provenance?.quote
+      );
+    }
+    if (emergencyPhoneAbroad.value) {
+      const localIsDomesticOnly =
+        !emergencyPhoneLocal.value ||
+        !emergencyPhoneLocal.value.startsWith('+');
+      if (localIsDomesticOnly) {
+        emergencyPhoneLocal = makeField(
+          emergencyPhoneAbroad.value,
+          Math.max(emergencyPhoneAbroad.confidence, 0.93),
+          emergencyPhoneAbroad.provenance?.pageNumber ?? 1,
+          emergencyPhoneAbroad.provenance?.quote
+        );
+      }
+    }
   }
 
   // Infer annual from monthly or monthly from annual if one is missing

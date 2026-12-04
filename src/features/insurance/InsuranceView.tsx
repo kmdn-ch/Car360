@@ -1,15 +1,19 @@
 import React, { useMemo, useState } from 'react';
 import {
   CalendarPlus,
+  Globe,
+  Pencil,
   Phone,
   Plus,
   Trash2,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useGarage } from '../../app/GarageProvider';
-import { getInsurerPresetsForCountry } from '../../domain/presets/insurers';
+import {
+  findInsurerPresetByName,
+  getInsurerPresetsForCountry,
+} from '../../domain/presets/insurers';
 import type {
-  CoverageCategory,
   CoverageRule,
   InsurancePolicy,
   PolicyRole,
@@ -36,22 +40,45 @@ import {
   telHref,
   todayIsoDate,
 } from '../../shared/utils/format';
+import {
+  CoverageListEditor,
+  type EditableCoverageItem,
+} from './CoverageListEditor';
 
-const QUICK_COVERAGE_OPTIONS: {
-  category: CoverageCategory;
-  label: string;
-  defaultDeductible: string;
-}[] = [
-  { category: 'liability', label: 'Responsabilité civile', defaultDeductible: '0' },
-  { category: 'partial_casco', label: 'Casco partielle', defaultDeductible: '200' },
-  { category: 'glass', label: 'Bris de glace', defaultDeductible: '200' },
-  { category: 'parking_damage', label: 'Dommages de parc', defaultDeductible: '0' },
-  { category: 'full_casco', label: 'Casco complète (Collision)', defaultDeductible: '500' },
-  { category: 'roadside', label: 'Assistance dépannage', defaultDeductible: '0' },
-  { category: 'legal_protection', label: 'Protection juridique', defaultDeductible: '0' },
-  { category: 'tire_rim', label: 'Pneus & Jantes', defaultDeductible: '0' },
-  { category: 'key_protection', label: 'Protection clés', defaultDeductible: '0' },
-];
+function createDefaultAutoCoverages(): EditableCoverageItem[] {
+  return [
+    {
+      category: 'liability',
+      label: 'Responsabilité civile',
+      isCovered: true,
+      deductibleAmount: 0,
+      limitPerEvent: null,
+      limitPerYear: null,
+      bonusProtected: null,
+      policeReportRequired: null,
+    },
+    {
+      category: 'partial_casco',
+      label: 'Casco partielle',
+      isCovered: true,
+      deductibleAmount: 200,
+      limitPerEvent: null,
+      limitPerYear: null,
+      bonusProtected: null,
+      policeReportRequired: null,
+    },
+    {
+      category: 'glass',
+      label: 'Bris de glace',
+      isCovered: true,
+      deductibleAmount: 0,
+      limitPerEvent: null,
+      limitPerYear: null,
+      bonusProtected: null,
+      policeReportRequired: null,
+    },
+  ];
+}
 
 export const InsuranceView: React.FC = () => {
   const { t } = useTranslation();
@@ -63,6 +90,7 @@ export const InsuranceView: React.FC = () => {
   } = useGarage();
 
   const [policyModalOpen, setPolicyModalOpen] = useState(false);
+  const [editingPolicyId, setEditingPolicyId] = useState<string | null>(null);
   const [warrantyModalOpen, setWarrantyModalOpen] = useState(false);
 
   const [insurerName, setInsurerName] = useState('');
@@ -75,22 +103,9 @@ export const InsuranceView: React.FC = () => {
   const [claimsPhone, setClaimsPhone] = useState('');
   const [claimsPhoneAbroad, setClaimsPhoneAbroad] = useState('');
   const [selectedPresetId, setSelectedPresetId] = useState('');
-  const [selectedCovs, setSelectedCovs] = useState<
-    Record<string, { checked: boolean; deductible: string }>
-  >(() =>
-    Object.fromEntries(
-      QUICK_COVERAGE_OPTIONS.map((c) => [
-        c.category,
-        {
-          checked:
-            c.category === 'liability' ||
-            c.category === 'partial_casco' ||
-            c.category === 'glass',
-          deductible: c.defaultDeductible,
-        },
-      ])
-    )
-  );
+  const [editableCoverages, setEditableCoverages] = useState<
+    EditableCoverageItem[]
+  >(createDefaultAutoCoverages);
 
   const [warTitle, setWarTitle] = useState('');
   const [warProvider, setWarProvider] = useState('');
@@ -125,73 +140,135 @@ export const InsuranceView: React.FC = () => {
 
   if (!activeVehicle) return null;
 
-  const handleAddPolicy = async (e: React.FormEvent) => {
+  const openNewPolicyModal = () => {
+    setEditingPolicyId(null);
+    setSelectedPresetId('');
+    setInsurerName('');
+    setPolicyNumber('');
+    setPolicyRole('primary_auto');
+    setStartDate(todayIsoDate());
+    setEndDate('');
+    setAnnualPremium('');
+    setNoticeDays('90');
+    setClaimsPhone('');
+    setClaimsPhoneAbroad('');
+    setEditableCoverages(createDefaultAutoCoverages());
+    setPolicyModalOpen(true);
+  };
+
+  const openEditPolicyModal = (pol: InsurancePolicy) => {
+    setEditingPolicyId(pol.id);
+    const matchedPreset = findInsurerPresetByName(pol.insurerName, countryCode);
+    setSelectedPresetId(matchedPreset?.id ?? '');
+    setInsurerName(pol.insurerName);
+    setPolicyNumber(pol.policyNumber ?? '');
+    setPolicyRole(pol.policyRole);
+    setStartDate(pol.startDate);
+    setEndDate(pol.endDate ?? '');
+    setAnnualPremium(
+      pol.annualPremium !== undefined ? String(pol.annualPremium) : ''
+    );
+    setNoticeDays(
+      pol.cancellationNoticeDays !== undefined
+        ? String(pol.cancellationNoticeDays)
+        : ''
+    );
+    setClaimsPhone(pol.claimsPhone ?? pol.emergencyPhoneLocal ?? '');
+    setClaimsPhoneAbroad(pol.emergencyPhoneAbroad ?? '');
+    setEditableCoverages(
+      pol.coverages.map((c) => ({
+        category: c.category,
+        label: c.label,
+        isCovered: c.isCovered,
+        deductibleAmount: c.deductibleAmount,
+        limitPerEvent: c.limitPerEvent,
+        limitPerYear: c.limitPerYear,
+        bonusProtected: c.bonusProtected,
+        policeReportRequired: c.policeReportRequired,
+        notes: c.notes,
+      }))
+    );
+    setPolicyModalOpen(true);
+  };
+
+  const handleSavePolicy = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!insurerName.trim()) return;
     const nowIso = new Date().toISOString();
-    const policyId = createId('pol');
+    const existingPolicy = editingPolicyId
+      ? state.insurancePolicies.find((p) => p.id === editingPolicyId)
+      : undefined;
+    const policyId = existingPolicy?.id ?? createId('pol');
     const annNum = annualPremium ? Number.parseFloat(annualPremium) : undefined;
+    const primaryPhone =
+      claimsPhone.trim() || claimsPhoneAbroad.trim() || undefined;
 
-    const coverages: CoverageRule[] = QUICK_COVERAGE_OPTIONS.filter(
-      (opt) => selectedCovs[opt.category]?.checked
-    ).map((opt, idx) => {
-      const rawDed = selectedCovs[opt.category]?.deductible ?? '';
-      const dedNum = rawDed.trim() ? Number.parseFloat(rawDed) : null;
-      return {
-        id: `${policyId}-cov-${idx + 1}`,
-        category: opt.category,
-        label: opt.label,
-        isCovered: true,
-        deductibleAmount:
-          dedNum !== null && Number.isFinite(dedNum) ? dedNum : null,
-        limitPerEvent: null,
-        limitPerYear: null,
-        bonusProtected: null,
-        affectsBonus: null,
-        policeReportRequired:
-          opt.category === 'parking_damage' || opt.category === 'key_protection'
-            ? true
-            : null,
-        preApprovalRequired: opt.category === 'glass' ? true : null,
-      };
-    });
+    const coverages: CoverageRule[] = editableCoverages.map((cov, idx) => ({
+      id: `${policyId}-cov-${idx + 1}`,
+      category: cov.category,
+      label:
+        cov.label.trim() ||
+        t(`insurance.coverageCategories.${cov.category}`),
+      isCovered: cov.isCovered,
+      deductibleAmount: cov.deductibleAmount,
+      limitPerEvent: cov.limitPerEvent,
+      limitPerYear: cov.limitPerYear,
+      bonusProtected: cov.bonusProtected,
+      affectsBonus: null,
+      policeReportRequired:
+        cov.policeReportRequired ??
+        (cov.category === 'parking_damage' || cov.category === 'key_protection'
+          ? true
+          : null),
+      preApprovalRequired: cov.category === 'glass' ? true : null,
+      notes: cov.notes,
+    }));
 
-    const newPolicy: InsurancePolicy = {
+    const savedPolicy: InsurancePolicy = {
       id: policyId,
       vehicleId: activeVehicle.id,
       insurerName: insurerName.trim(),
       policyNumber: policyNumber.trim() || undefined,
       policyRole,
-      excludedCountries: [],
-      currency,
+      greenCardCode: existingPolicy?.greenCardCode,
+      excludedCountries: existingPolicy?.excludedCountries ?? [],
+      currency: existingPolicy?.currency ?? currency,
       startDate,
       endDate: endDate || undefined,
-      autoRenew: true,
+      autoRenew: existingPolicy?.autoRenew ?? true,
       cancellationNoticeDays: noticeDays
         ? Number.parseInt(noticeDays, 10)
         : undefined,
       annualPremium: annNum,
       monthlyPremium: annNum ? Math.round((annNum / 12) * 100) / 100 : undefined,
-      claimsPhone: claimsPhone.trim() || undefined,
-      emergencyPhoneLocal: claimsPhone.trim() || undefined,
+      paymentInterval: existingPolicy?.paymentInterval,
+      claimsPhone: primaryPhone,
+      emergencyPhoneLocal: primaryPhone,
       emergencyPhoneAbroad: claimsPhoneAbroad.trim() || undefined,
+      claimsEmail: existingPolicy?.claimsEmail,
+      portalUrl: existingPolicy?.portalUrl,
+      cgaVersion: existingPolicy?.cgaVersion,
       coverages,
-      exclusions: [],
-      documentIds: [],
-      createdAt: nowIso,
+      exclusions: existingPolicy?.exclusions ?? [],
+      documentIds: existingPolicy?.documentIds ?? [],
+      notes: existingPolicy?.notes,
+      createdAt: existingPolicy?.createdAt ?? nowIso,
       updatedAt: nowIso,
     };
 
     await updateState((prev) => ({
       ...prev,
-      insurancePolicies: [...prev.insurancePolicies, newPolicy],
+      insurancePolicies: existingPolicy
+        ? prev.insurancePolicies.map((p) =>
+            p.id === policyId ? savedPolicy : p
+          )
+        : [...prev.insurancePolicies, savedPolicy],
     }));
-    setInsurerName('');
-    setPolicyNumber('');
-    setAnnualPremium('');
-    setClaimsPhone('');
     setPolicyModalOpen(false);
-    showToast(newPolicy.insurerName);
+    setEditingPolicyId(null);
+    showToast(
+      existingPolicy ? t('insurance.updatedToast') : savedPolicy.insurerName
+    );
   };
 
   const handleAddWarranty = async (e: React.FormEvent) => {
@@ -226,7 +303,7 @@ export const InsuranceView: React.FC = () => {
       {/* Compact Action Bar */}
       <button
         type="button"
-        onClick={() => setPolicyModalOpen(true)}
+        onClick={openNewPolicyModal}
         className={`${primaryBtnClass} w-full text-xs`}
       >
         <Plus className="h-3.5 w-3.5" />
@@ -289,6 +366,14 @@ export const InsuranceView: React.FC = () => {
                     )}
                     <button
                       type="button"
+                      onClick={() => openEditPolicyModal(pol)}
+                      aria-label={t('common.edit')}
+                      className="rounded-[4px] p-1 text-slate-400 hover:text-[#60A5FA] cursor-pointer"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
                       onClick={() =>
                         updateState((prev) => ({
                           ...prev,
@@ -306,17 +391,35 @@ export const InsuranceView: React.FC = () => {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                  {(pol.claimsPhone || pol.emergencyPhoneLocal) && (
-                    <a
-                      href={telHref(
-                        pol.claimsPhone ?? pol.emergencyPhoneLocal ?? ''
-                      )}
-                      className="inline-flex items-center gap-1.5 rounded-[4px] border border-white/[0.1] bg-[#0E131E] px-2.5 py-1.5 font-medium text-slate-200"
-                    >
-                      <Phone className="h-3 w-3 text-emerald-400" />
-                      {pol.claimsPhone ?? pol.emergencyPhoneLocal}
-                    </a>
-                  )}
+                  {(pol.claimsPhone || pol.emergencyPhoneLocal) && (() => {
+                    const localPhone =
+                      pol.claimsPhone ?? pol.emergencyPhoneLocal ?? '';
+                    const isPrimaryIntl = localPhone.trim().startsWith('+');
+                    return (
+                      <a
+                        href={telHref(localPhone)}
+                        className="inline-flex items-center gap-1.5 rounded-[4px] border border-white/[0.1] bg-[#0E131E] px-2.5 py-1.5 font-medium text-slate-200"
+                      >
+                        {isPrimaryIntl ? (
+                          <Globe className="h-3 w-3 text-[#60A5FA]" />
+                        ) : (
+                          <Phone className="h-3 w-3 text-emerald-400" />
+                        )}
+                        {localPhone}
+                      </a>
+                    );
+                  })()}
+                  {pol.emergencyPhoneAbroad &&
+                    pol.emergencyPhoneAbroad.trim() !==
+                      (pol.claimsPhone ?? pol.emergencyPhoneLocal ?? '').trim() && (
+                      <a
+                        href={telHref(pol.emergencyPhoneAbroad)}
+                        className="inline-flex items-center gap-1.5 rounded-[4px] border border-white/[0.1] bg-[#0E131E] px-2.5 py-1.5 font-medium text-slate-200"
+                      >
+                        <Globe className="h-3 w-3 text-[#60A5FA]" />
+                        {pol.emergencyPhoneAbroad}
+                      </a>
+                    )}
                   {cancelDate && pol.endDate && (
                     <button
                       type="button"
@@ -425,13 +528,18 @@ export const InsuranceView: React.FC = () => {
         )}
       </section>
 
-      {/* Add Policy Bottom Sheet */}
+      {/* Add / Edit Policy Bottom Sheet */}
       <Modal
         open={policyModalOpen}
-        title={t('insurance.addPolicy')}
-        onClose={() => setPolicyModalOpen(false)}
+        title={
+          editingPolicyId ? t('insurance.editPolicy') : t('insurance.addPolicy')
+        }
+        onClose={() => {
+          setPolicyModalOpen(false);
+          setEditingPolicyId(null);
+        }}
       >
-        <form onSubmit={handleAddPolicy} className="space-y-3.5">
+        <form onSubmit={handleSavePolicy} className="space-y-3.5">
           {countryInsurers.length > 0 && (
             <Field
               label={t('insurance.form.presetLabel', {
@@ -446,9 +554,27 @@ export const InsuranceView: React.FC = () => {
                   const preset = countryInsurers.find((p) => p.id === nextId);
                   if (preset) {
                     setInsurerName(preset.name);
-                    setClaimsPhone(preset.claimsPhoneLocal);
+                    setClaimsPhone(
+                      preset.isInternationalPrimary && preset.claimsPhoneAbroad
+                        ? preset.claimsPhoneAbroad
+                        : preset.claimsPhoneLocal
+                    );
                     setClaimsPhoneAbroad(preset.claimsPhoneAbroad ?? '');
                     setPolicyRole(preset.defaultRole);
+                    if (!editingPolicyId && preset.defaultRole === 'roadside') {
+                      setEditableCoverages([
+                        {
+                          category: 'roadside',
+                          label: t('insurance.coverageCategories.roadside'),
+                          isCovered: true,
+                          deductibleAmount: 0,
+                          limitPerEvent: null,
+                          limitPerYear: null,
+                          bonusProtected: null,
+                          policeReportRequired: null,
+                        },
+                      ]);
+                    }
                   }
                 }}
                 className={selectClass}
@@ -456,7 +582,7 @@ export const InsuranceView: React.FC = () => {
                 <option value="">{t('insurance.form.presetPlaceholder')}</option>
                 {countryInsurers.map((preset) => (
                   <option key={preset.id} value={preset.id}>
-                    {preset.name} ({preset.claimsPhoneLocal})
+                    {preset.name}
                   </option>
                 ))}
               </select>
@@ -517,11 +643,30 @@ export const InsuranceView: React.FC = () => {
                 className={inputClass}
               />
             </Field>
+            <Field label={t('insurance.form.noticeDays')}>
+              <input
+                type="number"
+                value={noticeDays}
+                onChange={(e) => setNoticeDays(e.target.value)}
+                className={inputClass}
+              />
+            </Field>
+          </div>
+          <div className="grid grid-cols-2 gap-2.5">
             <Field label={t('insurance.form.claimsPhone')}>
               <input
                 type="tel"
                 value={claimsPhone}
                 onChange={(e) => setClaimsPhone(e.target.value)}
+                className={inputClass}
+              />
+            </Field>
+            <Field label={t('insurance.form.abroadPhone')}>
+              <input
+                type="tel"
+                placeholder="+41 ..."
+                value={claimsPhoneAbroad}
+                onChange={(e) => setClaimsPhoneAbroad(e.target.value)}
                 className={inputClass}
               />
             </Field>
@@ -545,73 +690,25 @@ export const InsuranceView: React.FC = () => {
               />
             </Field>
           </div>
-          <Field label={t('insurance.form.noticeDays')}>
-            <input
-              type="number"
-              value={noticeDays}
-              onChange={(e) => setNoticeDays(e.target.value)}
-              className={inputClass}
-            />
-          </Field>
 
-          <div className="space-y-1.5 pt-1">
+          <div className="space-y-2 pt-1">
             <div className={sectionTitleClass}>
               {t('insurance.form.quickCoverages')}
             </div>
-            <div className="divide-y divide-white/[0.07] border-y border-white/[0.08]">
-              {QUICK_COVERAGE_OPTIONS.map((opt) => {
-                const entry = selectedCovs[opt.category];
-                return (
-                  <div
-                    key={opt.category}
-                    className="flex items-center justify-between gap-2 py-2 text-xs"
-                  >
-                    <label className="flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={Boolean(entry?.checked)}
-                        onChange={(e) =>
-                          setSelectedCovs((prev) => ({
-                            ...prev,
-                            [opt.category]: {
-                              checked: e.target.checked,
-                              deductible:
-                                prev[opt.category]?.deductible ??
-                                opt.defaultDeductible,
-                            },
-                          }))
-                        }
-                      />
-                      <span>{opt.label}</span>
-                    </label>
-                    {entry?.checked && (
-                      <input
-                        type="number"
-                        min={0}
-                        aria-label={opt.label}
-                        value={entry.deductible}
-                        onChange={(e) =>
-                          setSelectedCovs((prev) => ({
-                            ...prev,
-                            [opt.category]: {
-                              checked: true,
-                              deductible: e.target.value,
-                            },
-                          }))
-                        }
-                        className="w-20 rounded-[4px] border border-white/[0.12] bg-[#0E131E] px-2 py-1 text-right text-xs"
-                      />
-                    )}
-                  </div>
-                );
-              })}
-            </div>
+            <CoverageListEditor
+              currency={currency}
+              coverages={editableCoverages}
+              onChange={setEditableCoverages}
+            />
           </div>
 
           <div className="grid grid-cols-2 gap-2.5 pt-2">
             <button
               type="button"
-              onClick={() => setPolicyModalOpen(false)}
+              onClick={() => {
+                setPolicyModalOpen(false);
+                setEditingPolicyId(null);
+              }}
               className={secondaryBtnClass}
             >
               {t('common.cancel')}

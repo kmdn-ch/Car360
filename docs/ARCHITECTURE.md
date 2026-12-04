@@ -1,6 +1,6 @@
 # Architecture de Car360
 
-Ce document présente la vue d'ensemble publique de l'architecture **Car360**. Les spécifications détaillées et les décisions d'architecture (ADR) sont maintenues dans [docs/memory/02-architecture.md](./memory/02-architecture.md) et [docs/memory/03-decisions-adr.md](./memory/03-decisions-adr.md).
+Ce document présente la vue d'ensemble publique de l'architecture **Car360**.
 
 ---
 

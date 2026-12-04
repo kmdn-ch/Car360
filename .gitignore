@@ -18,6 +18,12 @@ yarn-debug.log*
 .env.*
 !.env.example
 
+# Local AI assistant configuration & memory (kept local only, never pushed to GitHub)
+GEMINI.md
+.gemini/
+.agents/
+docs/memory/
+
 # Private sample documents & personal data (NEVER commit real documents!)
 samples-private/
 docs-private/
