@@ -48,12 +48,23 @@ function applyVehicleRegistration(
   nowIso: string
 ): { state: GarageState; createdOrUpdatedEntityId: string } {
   const existing = state.vehicles.find((v) => v.id === vehicleId);
+  const derivedYear = payload.firstRegistrationDate.value
+    ? Number.parseInt(payload.firstRegistrationDate.value.slice(0, 4), 10)
+    : undefined;
+  const validDerivedYear =
+    derivedYear !== undefined &&
+    Number.isFinite(derivedYear) &&
+    derivedYear >= 1900 &&
+    derivedYear <= 2100
+      ? derivedYear
+      : undefined;
 
   const updatedVehicle: Vehicle = existing
     ? {
         ...existing,
         make: payload.make.value ?? existing.make,
         model: payload.model.value ?? existing.model,
+        year: existing.year ?? validDerivedYear,
         vin: payload.vin.value ?? existing.vin,
         plateNumber: payload.plateNumber.value ?? existing.plateNumber,
         firstRegistrationDate:
@@ -70,6 +81,7 @@ function applyVehicleRegistration(
         id: vehicleId,
         make: payload.make.value ?? 'Unknown',
         model: payload.model.value ?? 'Unknown',
+        year: validDerivedYear,
         fuelType: payload.fuelType.value ?? 'other',
         vin: payload.vin.value ?? undefined,
         plateNumber: payload.plateNumber.value ?? undefined,

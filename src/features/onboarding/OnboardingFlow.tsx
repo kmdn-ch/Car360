@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
+  Camera,
   Check,
   ChevronDown,
   FileUp,
@@ -29,6 +30,7 @@ import {
   DocumentSecurityError,
   applyValidatedExtractionToGarage,
 } from '../../intelligence';
+import { BrandBadge } from '../../shared/components/BrandBadge';
 import {
   Field,
   inputClass,
@@ -75,8 +77,20 @@ export const OnboardingFlow: React.FC = () => {
   const [vin, setVin] = useState('');
   const [mileage, setMileage] = useState('0');
   const [firstRegDate, setFirstRegDate] = useState('');
+  const [year, setYear] = useState('');
+  const [color, setColor] = useState('');
+  const [registrationSerial, setRegistrationSerial] = useState('');
+  const [powerKw, setPowerKw] = useState('');
+  const [displacementCc, setDisplacementCc] = useState('');
+  const [registrationDocId, setRegistrationDocId] = useState<string | null>(
+    null
+  );
   const [showOptional, setShowOptional] = useState(false);
   const [scanMessage, setScanMessage] = useState<string | null>(null);
+  const [scanMessageTone, setScanMessageTone] = useState<
+    'success' | 'warning' | 'error'
+  >('success');
+  const [scanStage, setScanStage] = useState<string | null>(null);
   const [uploadSecurityError, setUploadSecurityError] = useState<string | null>(
     null
   );
@@ -89,6 +103,7 @@ export const OnboardingFlow: React.FC = () => {
   } | null>(null);
 
   const regInputRef = useRef<HTMLInputElement>(null);
+  const regCameraInputRef = useRef<HTMLInputElement>(null);
   const contractInputRef = useRef<HTMLInputElement>(null);
 
   const country = getCountryProfile(countryCode);
@@ -97,6 +112,16 @@ export const OnboardingFlow: React.FC = () => {
   const vehicleMakePresets = getVehicleMakePresets();
   const suggestedModels = getModelsForMake(make);
 
+  const formatStageLabel = (stage: string | null): string => {
+    if (!stage) return t('vault.analyzing');
+    if (stage === 'pdf') return t('vault.stagePdf');
+    if (stage.startsWith('ocr:')) {
+      return t('vault.stageOcr', { step: stage.slice(4) });
+    }
+    if (stage === 'rules') return t('vault.stageRules');
+    return t('vault.analyzing');
+  };
+
   const handleRegistrationFile = async (
     e: React.ChangeEvent<HTMLInputElement>
   ) => {
@@ -104,6 +129,7 @@ export const OnboardingFlow: React.FC = () => {
     e.target.value = '';
     if (!file) return;
     setAnalyzing(true);
+    setScanStage('pdf');
     setScanMessage(null);
     try {
       const res = await ingestAndAnalyzeFile({
@@ -112,35 +138,93 @@ export const OnboardingFlow: React.FC = () => {
         vault,
         hintKind: 'vehicle_registration',
         countryCode,
+        onProgress: (stage) => setScanStage(stage),
       });
+      setRegistrationDocId(res.meta.id);
       await updateState((prev) => ({
         ...prev,
         vaultDocuments: [res.meta, ...prev.vaultDocuments],
       }));
       if (res.envelope?.detectedKind === 'vehicle_registration') {
         const p = res.envelope.payload as VehicleRegistrationExtraction;
-        if (p.make.value) setMake(p.make.value);
-        if (p.model.value) setModel(p.model.value);
-        if (p.plateNumber.value) setPlateNumber(p.plateNumber.value);
-        if (p.vin.value) setVin(p.vin.value);
-        if (p.fuelType.value) setFuelType(p.fuelType.value);
+        let filledCount = 0;
+        let hasTechnicalField = false;
+
+        if (p.make.value) {
+          setMake(p.make.value);
+          filledCount += 1;
+        }
+        if (p.model.value) {
+          setModel(p.model.value);
+          filledCount += 1;
+        }
+        if (p.plateNumber.value) {
+          setPlateNumber(p.plateNumber.value);
+          filledCount += 1;
+        }
+        if (p.vin.value) {
+          setVin(p.vin.value);
+          filledCount += 1;
+          hasTechnicalField = true;
+        }
+        if (p.fuelType.value) {
+          setFuelType(p.fuelType.value);
+          filledCount += 1;
+          hasTechnicalField = true;
+        }
         if (p.firstRegistrationDate.value) {
           setFirstRegDate(p.firstRegistrationDate.value);
+          const yr = p.firstRegistrationDate.value.slice(0, 4);
+          if (/^\d{4}$/.test(yr)) setYear(yr);
+          filledCount += 1;
+          hasTechnicalField = true;
         }
-        setScanMessage(
-          res.needsOcr
-            ? t('onboarding.scanLowText')
-            : t('onboarding.scanSuccess')
-        );
+        if (p.color.value) {
+          setColor(p.color.value);
+          filledCount += 1;
+          hasTechnicalField = true;
+        }
+        if (p.registrationSerial.value) {
+          setRegistrationSerial(p.registrationSerial.value);
+          filledCount += 1;
+          hasTechnicalField = true;
+        }
+        if (p.powerKw.value !== null) {
+          setPowerKw(String(p.powerKw.value));
+          filledCount += 1;
+          hasTechnicalField = true;
+        }
+        if (p.displacementCc.value !== null) {
+          setDisplacementCc(String(p.displacementCc.value));
+          filledCount += 1;
+          hasTechnicalField = true;
+        }
+
+        if (hasTechnicalField) {
+          setShowOptional(true);
+        }
+
+        if (filledCount > 0) {
+          setScanMessageTone('success');
+          setScanMessage(
+            t('onboarding.scanSuccessFields', { count: filledCount })
+          );
+        } else {
+          setScanMessageTone('warning');
+          setScanMessage(t('onboarding.scanLowText'));
+        }
       } else {
+        setScanMessageTone('warning');
         setScanMessage(t('onboarding.scanLowText'));
       }
     } catch (err) {
       if (err instanceof DocumentSecurityError) {
+        setScanMessageTone('error');
         setScanMessage(t(getSecurityRejectionI18nKey(err.reasonCode)));
       }
     } finally {
       setAnalyzing(false);
+      setScanStage(null);
     }
   };
 
@@ -150,18 +234,46 @@ export const OnboardingFlow: React.FC = () => {
     const nowIso = new Date().toISOString();
     const kmNum = Math.max(0, Number.parseInt(mileage || '0', 10) || 0);
     const cleanVin = vin.trim().toUpperCase();
+    const parsedYear = year.trim() ? Number.parseInt(year.trim(), 10) : undefined;
+    const parsedPowerKw = powerKw.trim()
+      ? Number.parseFloat(powerKw.trim().replace(',', '.'))
+      : undefined;
+    const parsedDispCc = displacementCc.trim()
+      ? Number.parseInt(displacementCc.trim(), 10)
+      : undefined;
 
     const newVehicle: Vehicle = {
       id: vehicleId,
       nickname: nickname.trim() || undefined,
       make: make.trim(),
       model: model.trim(),
+      year:
+        parsedYear !== undefined &&
+        Number.isFinite(parsedYear) &&
+        parsedYear >= 1900 &&
+        parsedYear <= 2100
+          ? parsedYear
+          : undefined,
+      color: color.trim() || undefined,
       fuelType,
       plateNumber: plateNumber.trim() || undefined,
       vin: /^[A-HJ-NPR-Z0-9]{17}$/.test(cleanVin) ? cleanVin : undefined,
+      registrationSerial: registrationSerial.trim() || undefined,
       firstRegistrationDate: /^\d{4}-\d{2}-\d{2}$/.test(firstRegDate)
         ? firstRegDate
         : undefined,
+      powerKw:
+        parsedPowerKw !== undefined &&
+        Number.isFinite(parsedPowerKw) &&
+        parsedPowerKw >= 0
+          ? parsedPowerKw
+          : undefined,
+      displacementCc:
+        parsedDispCc !== undefined &&
+        Number.isFinite(parsedDispCc) &&
+        parsedDispCc >= 0
+          ? parsedDispCc
+          : undefined,
       currentMileageKm: kmNum,
       lastMileageDate: todayIsoDate(),
       createdAt: nowIso,
@@ -180,6 +292,21 @@ export const OnboardingFlow: React.FC = () => {
         ...prev.vehicles.filter((v) => v.id !== vehicleId),
         newVehicle,
       ],
+      vaultDocuments: registrationDocId
+        ? prev.vaultDocuments.map((doc) =>
+            doc.id === registrationDocId
+              ? {
+                  ...doc,
+                  kind: 'vehicle_registration' as const,
+                  extractionStatus: 'validated' as const,
+                  linkedEntityIds: doc.linkedEntityIds.includes(vehicleId)
+                    ? doc.linkedEntityIds
+                    : [...doc.linkedEntityIds, vehicleId],
+                  updatedAt: nowIso,
+                }
+              : doc
+          )
+        : prev.vaultDocuments,
       mileageHistory: [
         ...prev.mileageHistory.filter((m) => m.vehicleId !== vehicleId),
         {
@@ -347,45 +474,89 @@ export const OnboardingFlow: React.FC = () => {
                 {t('onboarding.vehicleTitle')}
               </h1>
 
-              <div>
+              <div className="space-y-2">
+                <div className="text-[11px] font-medium text-slate-400">
+                  {t('onboarding.scanRegistrationTitle', {
+                    docTerm: t(country.registrationDocTermKey),
+                  })}
+                </div>
                 <input
-                  ref={regInputRef}
+                  ref={regCameraInputRef}
                   type="file"
-                  accept=".pdf,.jpg,.jpeg,.png,.txt,application/pdf,image/jpeg,image/png"
+                  accept="image/jpeg,image/png,image/webp"
+                  capture="environment"
                   onChange={handleRegistrationFile}
                   className="hidden"
                 />
-                <button
-                  type="button"
-                  disabled={analyzing}
-                  onClick={() => regInputRef.current?.click()}
-                  className={`${secondaryBtnClass} w-full justify-between`}
-                >
-                  <span className="truncate">
-                    {analyzing
-                      ? t('vault.analyzing')
-                      : t('onboarding.scanRegistrationBtn', {
-                          docTerm: t(country.registrationDocTermKey),
-                        })}
-                  </span>
-                  <FileUp className="h-4 w-4 shrink-0 text-[#2F6BFF]" />
-                </button>
+                <input
+                  ref={regInputRef}
+                  type="file"
+                  accept={DOCUMENT_IMPORT_ACCEPT}
+                  onChange={handleRegistrationFile}
+                  className="hidden"
+                />
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    disabled={analyzing}
+                    onClick={() => regCameraInputRef.current?.click()}
+                    className={`${secondaryBtnClass} w-full text-xs`}
+                  >
+                    <Camera className="h-3.5 w-3.5 shrink-0 text-[#2F6BFF]" />
+                    <span className="truncate">
+                      {t('onboarding.scanRegistrationPhotoBtn')}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={analyzing}
+                    onClick={() => regInputRef.current?.click()}
+                    className={`${secondaryBtnClass} w-full text-xs`}
+                  >
+                    <FileUp className="h-3.5 w-3.5 shrink-0 text-[#2F6BFF]" />
+                    <span className="truncate">
+                      {t('onboarding.scanRegistrationFileBtn')}
+                    </span>
+                  </button>
+                </div>
+                {analyzing && (
+                  <p
+                    role="status"
+                    className="rounded-[4px] border border-[#2F6BFF]/35 bg-[#2F6BFF]/10 px-2.5 py-1.5 text-[11px] text-blue-200"
+                  >
+                    {formatStageLabel(scanStage)}
+                  </p>
+                )}
                 {scanMessage && (
-                  <p className="mt-2 text-xs text-emerald-400">{scanMessage}</p>
+                  <p
+                    role={scanMessageTone === 'error' ? 'alert' : 'status'}
+                    className={`text-xs ${
+                      scanMessageTone === 'error'
+                        ? 'text-rose-400'
+                        : scanMessageTone === 'warning'
+                          ? 'text-amber-300'
+                          : 'text-emerald-400'
+                    }`}
+                  >
+                    {scanMessage}
+                  </p>
                 )}
               </div>
 
               <div className="space-y-3">
                 <div className="grid grid-cols-2 gap-2.5">
                   <Field label={`${t('onboarding.makeLabel')} *`}>
-                    <input
-                      type="text"
-                      required
-                      list="onboarding-vehicle-makes"
-                      value={make}
-                      onChange={(e) => setMake(e.target.value)}
-                      className={inputClass}
-                    />
+                    <div className="flex items-center gap-2">
+                      <BrandBadge kind="vehicle" name={make} size="sm" />
+                      <input
+                        type="text"
+                        required
+                        list="onboarding-vehicle-makes"
+                        value={make}
+                        onChange={(e) => setMake(e.target.value)}
+                        className={inputClass}
+                      />
+                    </div>
                     <datalist id="onboarding-vehicle-makes">
                       {vehicleMakePresets.map((item) => (
                         <option key={item.make} value={item.make} />
@@ -443,7 +614,7 @@ export const OnboardingFlow: React.FC = () => {
                 </button>
 
                 {showOptional && (
-                  <div className="grid grid-cols-2 gap-2.5 pt-1 border-t border-white/[0.07]">
+                  <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-white/[0.07]">
                     <Field label={t('onboarding.fuelLabel')}>
                       <select
                         value={fuelType}
@@ -463,16 +634,72 @@ export const OnboardingFlow: React.FC = () => {
                       <input
                         type="date"
                         value={firstRegDate}
-                        onChange={(e) => setFirstRegDate(e.target.value)}
+                        onChange={(e) => {
+                          setFirstRegDate(e.target.value);
+                          if (!year && /^\d{4}/.test(e.target.value)) {
+                            setYear(e.target.value.slice(0, 4));
+                          }
+                        }}
                         className={inputClass}
                       />
                     </Field>
-                    <Field label={t('onboarding.vinLabel')}>
+                    <Field label={t('vehicle.yearLabel')}>
+                      <input
+                        type="number"
+                        min={1900}
+                        max={2100}
+                        value={year}
+                        onChange={(e) => setYear(e.target.value)}
+                        className={inputClass}
+                      />
+                    </Field>
+                    <Field label={t('vehicle.colorLabel')}>
                       <input
                         type="text"
-                        maxLength={17}
-                        value={vin}
-                        onChange={(e) => setVin(e.target.value.toUpperCase())}
+                        maxLength={80}
+                        value={color}
+                        onChange={(e) => setColor(e.target.value)}
+                        className={inputClass}
+                      />
+                    </Field>
+                    <div className="col-span-2">
+                      <Field label={t('onboarding.vinLabel')}>
+                        <input
+                          type="text"
+                          maxLength={17}
+                          value={vin}
+                          onChange={(e) =>
+                            setVin(e.target.value.toUpperCase())
+                          }
+                          className={`${inputClass} font-mono uppercase`}
+                        />
+                      </Field>
+                    </div>
+                    <Field label={t('vehicle.powerKwLabel')}>
+                      <input
+                        type="number"
+                        min={0}
+                        step="0.1"
+                        value={powerKw}
+                        onChange={(e) => setPowerKw(e.target.value)}
+                        className={inputClass}
+                      />
+                    </Field>
+                    <Field label={t('vehicle.displacementCcLabel')}>
+                      <input
+                        type="number"
+                        min={0}
+                        value={displacementCc}
+                        onChange={(e) => setDisplacementCc(e.target.value)}
+                        className={inputClass}
+                      />
+                    </Field>
+                    <Field label={t('vehicle.registrationSerialLabel')}>
+                      <input
+                        type="text"
+                        maxLength={64}
+                        value={registrationSerial}
+                        onChange={(e) => setRegistrationSerial(e.target.value)}
                         className={`${inputClass} font-mono`}
                       />
                     </Field>

@@ -13,13 +13,15 @@ import {
   getModelsForMake,
   splitKnownVehicleMakeAndModel,
 } from '../../src/domain/presets/vehicles';
-import type {
-  FinancingContractExtraction,
-  InsurancePolicyExtraction,
-  VehicleRegistrationExtraction,
+import {
+  createEmptyGarageState,
+  type FinancingContractExtraction,
+  type InsurancePolicyExtraction,
+  type VehicleRegistrationExtraction,
 } from '../../src/domain/schemas';
 import {
   ExtractionPipeline,
+  applyValidatedExtractionToGarage,
   buildOcrResultFromPages,
   clusterItemsIntoRows,
   isLikelyLicensePlate,
@@ -244,5 +246,90 @@ describe('Preloaded offline country directories & geometric (x, y) PDF extractio
     });
     const tablePayload = tableRes.envelope.payload as InsurancePolicyExtraction;
     expect(tablePayload.policyNumber.value).toBe('99120456');
+  });
+
+  it('extracts all technical vehicle specs from multi-line smartphone photo OCR of Swiss Permis de circulation and French Carte grise', async () => {
+    const pipeline = new ExtractionPipeline();
+
+    // Simulated mobile camera OCR of a Swiss Permis de circulation (values on next lines, OCR O/I confusion in VIN, Swiss apostrophe cc, no repeated kW)
+    const chPhotoOcr = `
+      PERMIS DE CIRCULATION
+      01 Plaque
+      VD 778899
+      18 N° matricule
+      123.456.789
+      21 Marque et type
+      VOLKSWAGEN GOLF 1.5 eTSI
+      23 N° de châssis
+      WVWZZZCDZOI123456
+      24 Réception par type : 1VC892
+      26 Couleur
+      Gris lunaire
+      36 1re mise en circulation
+      15.04.2023
+      37 Cylindrée (cm³)
+      1'498
+      76 Puissance (kW)
+      110.5
+      Carburant : Hybride
+    `;
+    const chRes = await pipeline.analyzeOcrResult({
+      documentId: 'doc-reg-photo-ch',
+      countryCode: 'CH',
+      ocrResult: buildOcrResultFromPages([chPhotoOcr], 'os_ocr'),
+    });
+
+    expect(chRes.envelope.detectedKind).toBe('vehicle_registration');
+    const chPayload = chRes.envelope.payload as VehicleRegistrationExtraction;
+    expect(chPayload.make.value).toBe('Volkswagen');
+    expect(chPayload.model.value).toBe('GOLF 1.5 eTSI');
+    expect(chPayload.plateNumber.value).toBe('VD 778899');
+    // OCR "O" and "I" normalized cleanly to "0" and "1" in labeled VIN
+    expect(chPayload.vin.value).toBe('WVWZZZCDZ01123456');
+    expect(chPayload.registrationSerial.value).toBe('123.456.789');
+    expect(chPayload.color.value).toBe('Gris lunaire');
+    expect(chPayload.firstRegistrationDate.value).toBe('2023-04-15');
+    expect(chPayload.displacementCc.value).toBe(1498);
+    expect(chPayload.powerKw.value).toBe(110.5);
+    expect(chPayload.fuelType.value).toBe('hybrid');
+
+    // Applying validated extraction persists all technical specs + auto-derived year
+    const applied = applyValidatedExtractionToGarage({
+      state: createEmptyGarageState({ countryCode: 'CH' }),
+      vehicleId: 'veh-ch-1',
+      envelope: chRes.envelope,
+    });
+    const veh = applied.nextState.vehicles[0];
+    expect(veh?.year).toBe(2023);
+    expect(veh?.color).toBe('Gris lunaire');
+    expect(veh?.registrationSerial).toBe('123.456.789');
+    expect(veh?.powerKw).toBe(110.5);
+    expect(veh?.displacementCc).toBe(1498);
+
+    // French Carte grise photo OCR (P.2 without kW suffix, P.1 with space, P.3 GO)
+    const frPhotoOcr = `
+      CERTIFICAT D'IMMATRICULATION
+      A AB-456-CD
+      B 22/09/2024
+      D.1 PEUGEOT
+      D.3 3008 ALLURE
+      E VF3MCYHZ0RS123456
+      P.1 1 499
+      P.2 96
+      P.3 GO
+    `;
+    const frRes = await pipeline.analyzeOcrResult({
+      documentId: 'doc-reg-photo-fr',
+      countryCode: 'FR',
+      ocrResult: buildOcrResultFromPages([frPhotoOcr], 'os_ocr'),
+    });
+    const frPayload = frRes.envelope.payload as VehicleRegistrationExtraction;
+    expect(frPayload.plateNumber.value).toBe('AB-456-CD');
+    expect(frPayload.firstRegistrationDate.value).toBe('2024-09-22');
+    expect(frPayload.make.value).toBe('Peugeot');
+    expect(frPayload.model.value).toBe('3008 ALLURE');
+    expect(frPayload.displacementCc.value).toBe(1499);
+    expect(frPayload.powerKw.value).toBe(96);
+    expect(frPayload.fuelType.value).toBe('diesel');
   });
 });

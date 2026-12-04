@@ -727,6 +727,56 @@ export const ExtractionReviewModal: React.FC<ExtractionReviewModalProps> = ({
                 }
               />
             </Field>
+            <Field label={t('vehicle.displacementCcLabel')}>
+              <input
+                type="number"
+                min={0}
+                className={inputClass}
+                value={p.displacementCc.value ?? ''}
+                onChange={(e) =>
+                  updateReg({
+                    displacementCc: {
+                      ...p.displacementCc,
+                      value: e.target.value
+                        ? Number.parseInt(e.target.value, 10)
+                        : null,
+                    },
+                  })
+                }
+              />
+            </Field>
+            <Field label={t('vehicle.colorLabel')}>
+              <input
+                type="text"
+                className={inputClass}
+                value={p.color.value ?? ''}
+                onChange={(e) =>
+                  updateReg({
+                    color: {
+                      ...p.color,
+                      value: e.target.value || null,
+                    },
+                  })
+                }
+              />
+            </Field>
+            <div className="col-span-2">
+              <Field label={t('vehicle.registrationSerialLabel')}>
+                <input
+                  type="text"
+                  className={`${inputClass} font-mono`}
+                  value={p.registrationSerial.value ?? ''}
+                  onChange={(e) =>
+                    updateReg({
+                      registrationSerial: {
+                        ...p.registrationSerial,
+                        value: e.target.value || null,
+                      },
+                    })
+                  }
+                />
+              </Field>
+            </div>
           </div>
         );
       }

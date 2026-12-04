@@ -186,13 +186,18 @@ export function extractVin(text: string): string | null {
     }
   }
 
-  // Fallback for OCR-spaced VIN on a labeled line (e.g. "23 Châssis: WVW ZZZ 3CZ WE 123456")
+  // Fallback for OCR-spaced or OCR-confused (O->0, I->1, Q->0) VIN on a labeled line
   const labeled = text.match(
-    /(?:ch[âa]ssis|vin|fahrgestell(?:nummer)?|n[°o]\s*s[ée]rie|champ\s*23|\bE\b)\s*[:.]?\s*([A-HJ-NPR-Z0-9][A-HJ-NPR-Z0-9\s-]{15,24})/i
+    /(?:ch[âa]ssis|vin|fahrgestell(?:nummer|-?nr\.?)?|n[°o]\s*s[ée]rie|champ\s*23|\b23\b|\bE\b)\s*[:.]?\s*([A-Z0-9][A-Z0-9\s-]{15,26})/i
   );
   if (labeled?.[1]) {
-    const compact = labeled[1].toUpperCase().replace(/[\s-]/g, '');
-    const exact17 = compact.slice(0, 17);
+    // ISO-3779 VINs never contain I, O, or Q; smartphone OCR commonly swaps them with 1 and 0
+    const normalized = labeled[1]
+      .toUpperCase()
+      .replace(/[\s-]/g, '')
+      .replace(/[OQ]/g, '0')
+      .replace(/I/g, '1');
+    const exact17 = normalized.slice(0, 17);
     if (
       /^[A-HJ-NPR-Z0-9]{17}$/.test(exact17) &&
       /[A-HJ-NPR-Z]/.test(exact17) &&
