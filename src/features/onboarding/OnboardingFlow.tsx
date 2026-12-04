@@ -13,6 +13,7 @@ import {
   COUNTRY_PROFILES,
   getCountryProfile,
 } from '../../domain/presets/countries';
+import { getInsurerPresetsForCountry } from '../../domain/presets/insurers';
 import type {
   CountryCode,
   FuelType,
@@ -78,6 +79,7 @@ export const OnboardingFlow: React.FC = () => {
   const contractInputRef = useRef<HTMLInputElement>(null);
 
   const country = getCountryProfile(countryCode);
+  const preloadedInsurersCount = getInsurerPresetsForCountry(countryCode).length;
 
   const handleRegistrationFile = async (
     e: React.ChangeEvent<HTMLInputElement>
@@ -93,6 +95,7 @@ export const OnboardingFlow: React.FC = () => {
         vehicleId,
         vault,
         hintKind: 'vehicle_registration',
+        countryCode,
       });
       await updateState((prev) => ({
         ...prev,
@@ -183,6 +186,7 @@ export const OnboardingFlow: React.FC = () => {
         file,
         vehicleId,
         vault,
+        countryCode,
       });
       await updateState((prev) => ({
         ...prev,
@@ -257,10 +261,18 @@ export const OnboardingFlow: React.FC = () => {
 
               <Field
                 label={t('onboarding.countryTitle')}
-                hint={t('onboarding.countryHelp', {
-                  police: country.policePhone,
-                  currency: country.defaultCurrency,
-                })}
+                hint={
+                  preloadedInsurersCount > 0
+                    ? t('onboarding.countryHelpWithInsurers', {
+                        police: country.policePhone,
+                        currency: country.defaultCurrency,
+                        count: preloadedInsurersCount,
+                      })
+                    : t('onboarding.countryHelp', {
+                        police: country.policePhone,
+                        currency: country.defaultCurrency,
+                      })
+                }
               >
                 <select
                   value={countryCode}
@@ -550,12 +562,15 @@ export const OnboardingFlow: React.FC = () => {
         envelope={reviewItem?.result.envelope ?? null}
         ocrResult={reviewItem?.result.ocrResult ?? null}
         needsOcr={reviewItem?.result.needsOcr ?? false}
+        countryCode={countryCode}
         onChangeKind={async (kind) => {
           if (!reviewItem?.result.ocrResult) return;
           const nextEnvelope = await reanalyzeExtractedText({
             documentId: reviewItem.result.meta.id,
             ocrResult: reviewItem.result.ocrResult,
             kind,
+            countryCode,
+            filename: reviewItem.filename,
           });
           setReviewItem((curr) =>
             curr

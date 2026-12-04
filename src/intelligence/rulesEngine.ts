@@ -5,6 +5,7 @@ import {
   VehicleRegistrationExtractionSchema,
   WarrantyExtractionSchema,
   createExtractionEnvelopeSchema,
+  type CountryCode,
   type DocumentKind,
 } from '../domain/schemas';
 import { parseFinancingContract } from './parsers/financingParser';
@@ -36,8 +37,10 @@ export class RulesOnlyIntelligenceEngine implements DocumentIntelligenceEngine {
     documentId: string;
     hintKind?: DocumentKind;
     ocrResult: DocumentOcrResult;
+    countryCode?: CountryCode;
+    filename?: string;
   }): Promise<AnyExtractionEnvelope> {
-    const { documentId, hintKind, ocrResult } = params;
+    const { documentId, hintKind, ocrResult, countryCode, filename } = params;
     const combinedText = ocrResult.pages.map((p) => p.rawText).join('\n');
     const detectedLanguage = detectDocumentLanguage(combinedText);
     const detectedKind: DocumentKind =
@@ -65,7 +68,10 @@ export class RulesOnlyIntelligenceEngine implements DocumentIntelligenceEngine {
       }
 
       case 'insurance_policy': {
-        const payload = parseInsurancePolicy(ocrResult);
+        const payload = parseInsurancePolicy(ocrResult, {
+          countryCode,
+          filename,
+        });
         return createExtractionEnvelopeSchema(
           InsurancePolicyExtractionSchema
         ).parse({

@@ -1,5 +1,9 @@
 import { z } from 'zod';
 import {
+  findInsurerPresetByName,
+  isValidInsurerName,
+} from '../domain/presets/insurers';
+import {
   CoverageCategorySchema,
   DocumentKindSchema,
   FinancingContractExtractionSchema,
@@ -12,6 +16,7 @@ import {
   WarrantyCategorySchema,
   WarrantyExtractionSchema,
   createExtractionEnvelopeSchema,
+  type CountryCode,
   type DocumentKind,
   type FinancingContractExtraction,
   type InsurancePolicyExtraction,
@@ -510,6 +515,8 @@ export class HybridSlmIntelligenceEngine implements DocumentIntelligenceEngine {
     documentId: string;
     hintKind?: DocumentKind;
     ocrResult: DocumentOcrResult;
+    countryCode?: CountryCode;
+    filename?: string;
   }): Promise<AnyExtractionEnvelope> {
     let baseline = await this.rulesEngine.extract(params);
 
@@ -610,8 +617,42 @@ export class HybridSlmIntelligenceEngine implements DocumentIntelligenceEngine {
         baseline.payload as InsurancePolicyExtraction
       );
 
-      if (enrich.insurerName && shouldFill(base.insurerName)) {
-        base.insurerName = makeField(enrich.insurerName, 0.78, 1, undefined, 'local_slm');
+      if (
+        enrich.insurerName &&
+        isValidInsurerName(enrich.insurerName) &&
+        shouldFill(base.insurerName)
+      ) {
+        const preset = findInsurerPresetByName(
+          enrich.insurerName,
+          params.countryCode
+        );
+        base.insurerName = makeField(
+          preset ? preset.name : enrich.insurerName,
+          preset ? 0.92 : 0.78,
+          1,
+          undefined,
+          'local_slm'
+        );
+        if (preset) {
+          if (shouldFill(base.emergencyPhoneLocal)) {
+            base.emergencyPhoneLocal = makeField(
+              preset.claimsPhoneLocal,
+              0.92,
+              1,
+              `Numéro sinistres officiel (${preset.name})`,
+              'hybrid'
+            );
+          }
+          if (preset.claimsPhoneAbroad && shouldFill(base.emergencyPhoneAbroad)) {
+            base.emergencyPhoneAbroad = makeField(
+              preset.claimsPhoneAbroad,
+              0.92,
+              1,
+              `Numéro étranger officiel (${preset.name})`,
+              'hybrid'
+            );
+          }
+        }
       }
       if (enrich.policyNumber && shouldFill(base.policyNumber)) {
         base.policyNumber = makeField(enrich.policyNumber, 0.78, 1, undefined, 'local_slm');

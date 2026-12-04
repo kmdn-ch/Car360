@@ -1,7 +1,12 @@
 import React, { useState } from 'react';
 import { AlertTriangle, Check } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import {
+  findInsurerPresetByName,
+  getInsurerPresetsForCountry,
+} from '../../domain/presets/insurers';
 import type {
+  CountryCode,
   DocumentKind,
   FinancingContractExtraction,
   FuelType,
@@ -46,6 +51,7 @@ interface ExtractionReviewModalProps {
   envelope: AnyExtractionEnvelope | null;
   ocrResult?: DocumentOcrResult | null;
   needsOcr: boolean;
+  countryCode?: CountryCode;
   onChangeKind?: (kind: DocumentKind) => void | Promise<void>;
   onConfirm: (editedEnvelope: AnyExtractionEnvelope) => void;
   onStoreOnly: () => void;
@@ -80,6 +86,7 @@ export const ExtractionReviewModal: React.FC<ExtractionReviewModalProps> = ({
   envelope,
   ocrResult,
   needsOcr,
+  countryCode = 'CH',
   onChangeKind,
   onConfirm,
   onStoreOnly,
@@ -103,8 +110,58 @@ export const ExtractionReviewModal: React.FC<ExtractionReviewModalProps> = ({
         const p = draft.payload as InsurancePolicyExtraction;
         const updateIns = (patch: Partial<InsurancePolicyExtraction>) =>
           setDraft({ ...draft, payload: { ...p, ...patch } });
+        const countryInsurers = getInsurerPresetsForCountry(countryCode);
+        const currentPreset = p.insurerName.value
+          ? findInsurerPresetByName(p.insurerName.value, countryCode)
+          : null;
         return (
           <div className="space-y-3">
+            {countryInsurers.length > 0 && (
+              <Field
+                label={t('insurance.form.presetLabel', {
+                  country: t(`country.names.${countryCode}`),
+                })}
+              >
+                <select
+                  className={selectClass}
+                  value={currentPreset?.id ?? ''}
+                  onChange={(e) => {
+                    const preset = countryInsurers.find(
+                      (item) => item.id === e.target.value
+                    );
+                    if (!preset) return;
+                    updateIns({
+                      insurerName: {
+                        ...p.insurerName,
+                        value: preset.name,
+                        confidence: 1,
+                      },
+                      emergencyPhoneLocal: {
+                        ...p.emergencyPhoneLocal,
+                        value: preset.claimsPhoneLocal,
+                        confidence: 1,
+                      },
+                      emergencyPhoneAbroad: preset.claimsPhoneAbroad
+                        ? {
+                            ...p.emergencyPhoneAbroad,
+                            value: preset.claimsPhoneAbroad,
+                            confidence: 1,
+                          }
+                        : p.emergencyPhoneAbroad,
+                    });
+                  }}
+                >
+                  <option value="">
+                    {t('insurance.form.presetPlaceholder')}
+                  </option>
+                  {countryInsurers.map((preset) => (
+                    <option key={preset.id} value={preset.id}>
+                      {preset.name} ({preset.claimsPhoneLocal})
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            )}
             <div>
               <Field label={t('insurance.form.insurerName')}>
                 <input

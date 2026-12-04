@@ -299,4 +299,32 @@ describe('HybridSlmIntelligenceEngine (constrained JSON + deterministic guardrai
       payload.coverages.some((c) => c.category === 'full_casco')
     ).toBe(true);
   });
+
+  it('rejects non-insurer acronyms like "CGA" from local SLM output', async () => {
+    const cgaRuntime: LocalSlmRuntime = {
+      runtimeId: 'mock-cga-slm',
+      async isReady() {
+        return true;
+      },
+      async generateJson() {
+        return JSON.stringify({
+          insurerName: 'CGA',
+          policyNumber: 'POL-554433',
+        });
+      },
+    };
+
+    const engine = new HybridSlmIntelligenceEngine(cgaRuntime);
+    const res = await engine.extract({
+      documentId: 'doc-reject-cga',
+      hintKind: 'insurance_policy',
+      countryCode: 'CH',
+      ocrResult: buildOcrResultFromPages([
+        'Contrat assurance auto · CGA 2026 · Responsabilité civile · Casco partielle',
+      ]),
+    });
+    const payload = res.payload as InsurancePolicyExtraction;
+    expect(payload.insurerName.value).toBeNull();
+    expect(payload.policyNumber.value).toBe('POL-554433');
+  });
 });

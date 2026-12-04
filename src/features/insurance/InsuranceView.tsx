@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useGarage } from '../../app/GarageProvider';
+import { getInsurerPresetsForCountry } from '../../domain/presets/insurers';
 import type {
   CoverageCategory,
   CoverageRule,
@@ -71,6 +72,8 @@ export const InsuranceView: React.FC = () => {
   const [annualPremium, setAnnualPremium] = useState('');
   const [noticeDays, setNoticeDays] = useState('90');
   const [claimsPhone, setClaimsPhone] = useState('');
+  const [claimsPhoneAbroad, setClaimsPhoneAbroad] = useState('');
+  const [selectedPresetId, setSelectedPresetId] = useState('');
   const [selectedCovs, setSelectedCovs] = useState<
     Record<string, { checked: boolean; deductible: string }>
   >(() =>
@@ -98,6 +101,10 @@ export const InsuranceView: React.FC = () => {
 
   const countryCode = state.settings.countryCode;
   const currency = state.settings.currency;
+  const countryInsurers = useMemo(
+    () => getInsurerPresetsForCountry(countryCode),
+    [countryCode]
+  );
 
   const policies = useMemo(
     () =>
@@ -166,6 +173,7 @@ export const InsuranceView: React.FC = () => {
       monthlyPremium: annNum ? Math.round((annNum / 12) * 100) / 100 : undefined,
       claimsPhone: claimsPhone.trim() || undefined,
       emergencyPhoneLocal: claimsPhone.trim() || undefined,
+      emergencyPhoneAbroad: claimsPhoneAbroad.trim() || undefined,
       coverages,
       exclusions: [],
       documentIds: [],
@@ -416,12 +424,45 @@ export const InsuranceView: React.FC = () => {
         onClose={() => setPolicyModalOpen(false)}
       >
         <form onSubmit={handleAddPolicy} className="space-y-3.5">
+          {countryInsurers.length > 0 && (
+            <Field
+              label={t('insurance.form.presetLabel', {
+                country: t(`country.names.${countryCode}`),
+              })}
+            >
+              <select
+                value={selectedPresetId}
+                onChange={(e) => {
+                  const nextId = e.target.value;
+                  setSelectedPresetId(nextId);
+                  const preset = countryInsurers.find((p) => p.id === nextId);
+                  if (preset) {
+                    setInsurerName(preset.name);
+                    setClaimsPhone(preset.claimsPhoneLocal);
+                    setClaimsPhoneAbroad(preset.claimsPhoneAbroad ?? '');
+                    setPolicyRole(preset.defaultRole);
+                  }
+                }}
+                className={selectClass}
+              >
+                <option value="">{t('insurance.form.presetPlaceholder')}</option>
+                {countryInsurers.map((preset) => (
+                  <option key={preset.id} value={preset.id}>
+                    {preset.name} ({preset.claimsPhoneLocal})
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
           <Field label={`${t('insurance.form.insurerName')} *`}>
             <input
               type="text"
               required
               value={insurerName}
-              onChange={(e) => setInsurerName(e.target.value)}
+              onChange={(e) => {
+                setInsurerName(e.target.value);
+                setSelectedPresetId('');
+              }}
               className={inputClass}
             />
           </Field>

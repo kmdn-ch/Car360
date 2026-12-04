@@ -264,6 +264,7 @@ export const GarageProvider: React.FC<{ children: React.ReactNode }> = ({
           vehicleId,
           vault,
           hintKind,
+          countryCode: stateRef.current.settings.countryCode,
           onProgress: (stage) => {
             setAnalysisStage(stage);
             onProgress?.(stage);
@@ -309,6 +310,7 @@ export const GarageProvider: React.FC<{ children: React.ReactNode }> = ({
           meta: doc,
           vault,
           hintKind,
+          countryCode: stateRef.current.settings.countryCode,
           onProgress: (stage) => {
             setAnalysisStage(stage);
             onProgress?.(stage);
@@ -350,6 +352,8 @@ export const GarageProvider: React.FC<{ children: React.ReactNode }> = ({
         documentId: pendingReview.result.meta.id,
         ocrResult: pendingReview.result.ocrResult,
         kind,
+        countryCode: stateRef.current.settings.countryCode,
+        filename: pendingReview.filename,
       });
       setPendingReview((curr) =>
         curr

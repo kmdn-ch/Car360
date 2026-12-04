@@ -92,6 +92,7 @@
     "welcomeSubtitle": "Tout le suivi de votre voiture sous un seul toit : contrats, assurances, leasing, entretien et marche à suivre en cas de sinistre — 100 % hors-ligne.",
     "countryTitle": "Pays & devise",
     "countryHelp": "Détermine automatiquement les numéros d'urgence (Police {{police}}) et la devise ({{currency}}).",
+    "countryHelpWithInsurers": "Détermine les urgences (Police {{police}}), la devise ({{currency}}) et précharge {{count}} assureurs locaux.",
     "vehicleTitle": "Enregistrez votre véhicule",
     "vehicleSubtitle": "Importez votre {{docTerm}} (PDF) pour pré-remplir automatiquement, ou saisissez les informations principales.",
     "scanRegistrationBtn": "Analyser un {{docTerm}} (PDF)",
@@ -242,6 +243,8 @@
       "other": "Autre"
     },
     "form": {
+      "presetLabel": "Compagnie préconfigurée ({{country}})",
+      "presetPlaceholder": "Choisir un assureur ou saisir librement…",
       "insurerName": "Assureur",
       "policyNumber": "N° de police",
       "role": "Type de police",

@@ -1,4 +1,5 @@
 import type {
+  CountryCode,
   DocumentKind,
   FinancingContractExtraction,
   InsurancePolicyExtraction,
@@ -51,5 +52,7 @@ export interface DocumentIntelligenceEngine {
     documentId: string;
     hintKind?: DocumentKind;
     ocrResult: DocumentOcrResult;
+    countryCode?: CountryCode;
+    filename?: string;
   }): Promise<AnyExtractionEnvelope>;
 }

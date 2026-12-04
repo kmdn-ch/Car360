@@ -1,4 +1,4 @@
-import type { DocumentKind } from '../domain/schemas';
+import type { CountryCode, DocumentKind } from '../domain/schemas';
 import { runOfflineImageOcr } from './localOcrEngine';
 import { extractTextFromPdfBytes } from './pdfExtractor';
 import { RulesOnlyIntelligenceEngine } from './rulesEngine';
@@ -33,6 +33,8 @@ export class ExtractionPipeline {
     documentId: string;
     ocrResult: DocumentOcrResult;
     hintKind?: DocumentKind;
+    countryCode?: CountryCode;
+    filename?: string;
     needsOcr?: boolean;
     onProgress?: (stage: string) => void;
   }): Promise<PipelineAnalysisResult> {
@@ -40,6 +42,8 @@ export class ExtractionPipeline {
       documentId,
       ocrResult,
       hintKind,
+      countryCode,
+      filename,
       needsOcr = false,
       onProgress,
     } = params;
@@ -68,6 +72,8 @@ export class ExtractionPipeline {
           documentId,
           hintKind,
           ocrResult,
+          countryCode,
+          filename,
         });
         if (engine === this.fallbackEngine) {
           if (hadSlmCandidate && !slmWasAvailable) {
@@ -114,6 +120,8 @@ export class ExtractionPipeline {
       documentId,
       hintKind,
       ocrResult,
+      countryCode,
+      filename,
     });
     if (extraWarnings.length > 0) {
       envelope.warnings = Array.from(
@@ -132,6 +140,8 @@ export class ExtractionPipeline {
     documentId: string;
     pdfBytes: Uint8Array;
     hintKind?: DocumentKind;
+    countryCode?: CountryCode;
+    filename?: string;
     onProgress?: (stage: string) => void;
   }): Promise<PipelineAnalysisResult> {
     const pdfOutput = await extractTextFromPdfBytes(
@@ -142,6 +152,8 @@ export class ExtractionPipeline {
       documentId: params.documentId,
       ocrResult: pdfOutput.ocrResult,
       hintKind: params.hintKind,
+      countryCode: params.countryCode,
+      filename: params.filename,
       needsOcr: pdfOutput.needsOcr,
       onProgress: params.onProgress,
     });
@@ -152,6 +164,8 @@ export class ExtractionPipeline {
     imageBytes: Uint8Array;
     mimeType: string;
     hintKind?: DocumentKind;
+    countryCode?: CountryCode;
+    filename?: string;
     onProgress?: (stage: string) => void;
   }): Promise<PipelineAnalysisResult> {
     params.onProgress?.('ocr:1/1');
@@ -166,6 +180,8 @@ export class ExtractionPipeline {
       documentId: params.documentId,
       ocrResult,
       hintKind: params.hintKind,
+      countryCode: params.countryCode,
+      filename: params.filename,
       needsOcr: totalChars < 15,
       onProgress: params.onProgress,
     });

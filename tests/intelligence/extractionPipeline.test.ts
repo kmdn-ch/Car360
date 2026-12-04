@@ -432,5 +432,25 @@ describe('Stage 1 PDF binary extraction + Stage 2A deterministic parsers', () =>
     expect(hp.startDate.value).toBe('2026-12-09');
     expect(hp.endDate.value).toBe('2027-12-31');
     expect(hp.annualPremium.value).toBe(2334.9);
+
+    // Country insurer preset detection + ignoring policyholder personal mobile + rejecting "CGA"
+    const chPresetDoc = `
+      Données contractuelles · CGA 2026
+      Preneur : Demo Conducteur · Tél. +41 76 000 00 01
+      Durée de l'assurance 09.12.2026 – 08.12.2027
+      Prime annuelle : CHF 1'540.00
+      Responsabilité civile · Casco complète · Bris de glace
+    `;
+    const chPresetRes = await pipeline.analyzeOcrResult({
+      documentId: 'doc-ins-ch-preset',
+      countryCode: 'CH',
+      filename: 'Smile contract.pdf',
+      ocrResult: buildOcrResultFromPages([chPresetDoc]),
+    });
+    expect(chPresetRes.envelope.detectedKind).toBe('insurance_policy');
+    const sp = chPresetRes.envelope.payload as InsurancePolicyExtraction;
+    expect(sp.insurerName.value).toBe('Smile');
+    expect(sp.emergencyPhoneLocal.value).toBe('0800 848 488');
+    expect(sp.emergencyPhoneAbroad.value).toBe('+41 800 848 488');
   });
 });

@@ -1,4 +1,10 @@
+import {
+  detectInsurerPresetInText,
+  findInsurerPresetByName,
+  isValidInsurerName,
+} from '../../domain/presets/insurers';
 import type {
+  CountryCode,
   CoverageCategory,
   InsurancePolicyExtraction,
   PaymentInterval,
@@ -171,14 +177,29 @@ function detectPolicyRole(
   return 'other';
 }
 
+function isLikelyPersonalMobile(phone: string): boolean {
+  const compact = phone.replace(/[\s().-]/g, '');
+  // Swiss personal mobile numbers (+41 76/77/78/79 or 076/077/078/079)
+  if (/^(?:\+41|0041|0)7[6-9]\d{7}$/.test(compact)) return true;
+  // French personal mobile numbers (+33 6/7 or 06/07)
+  if (/^(?:\+33|0033|0)[67]\d{8}$/.test(compact)) return true;
+  return false;
+}
+
 /**
  * Deterministic multi-insurer policy extractor covering premiums, dates,
  * deductibles, limits, bonus protection, exclusions, and emergency phones.
  */
 export function parseInsurancePolicy(
-  ocr: DocumentOcrResult
+  ocr: DocumentOcrResult,
+  options?: { countryCode?: CountryCode; filename?: string }
 ): InsurancePolicyExtraction {
   const fullText = ocr.pages.map((p) => p.rawText).join('\n');
+  const matchedPreset = detectInsurerPresetInText(
+    fullText,
+    options?.countryCode,
+    options?.filename
+  );
 
   let insurerName = emptyField<string>();
   let policyNumber = emptyField<string>();
@@ -219,7 +240,7 @@ export function parseInsurancePolicy(
         const ins = line.match(
           /(?:assureur|compagnie\s+d['’]assurance|compagnie|versicherer|insurer)\s*[:.]\s*(.{3,90})/i
         );
-        if (ins?.[1]) {
+        if (ins?.[1] && isValidInsurerName(ins[1])) {
           insurerName = makeField(ins[1].trim(), 0.9, page.pageNumber, line);
         } else if (
           page.pageNumber === 1 &&
@@ -230,7 +251,7 @@ export function parseInsurancePolicy(
           !/contrat\s+d['’]assurance|police\s+d['’]assurance|dur[ée]e\s+de\s+l['’]assurance|donn[ée]es\s+contractuelles|conditions\s+g[ée]n[ée]rales|preneur\s+d['’]assurance|leasing|\d{2}[./-]\d{2}[./-]\d{4}/i.test(
             line
           ) &&
-          line.length >= 4 &&
+          isValidInsurerName(line) &&
           line.length <= 60
         ) {
           insurerName = makeField(line, 0.72, page.pageNumber, line);
@@ -358,19 +379,25 @@ export function parseInsurancePolicy(
         }
       }
 
-      // Phones & claims email
+      // Phones & claims email (ignore policyholder personal mobile numbers)
       const phones = extractPhones(line);
       if (phones.length > 0 && phones[0]) {
-        if (/[ée]tranger|ausland|abroad/i.test(line) && !emergencyPhoneAbroad.value) {
+        const isMobile = isLikelyPersonalMobile(phones[0]);
+        if (
+          !isMobile &&
+          /[ée]tranger|ausland|abroad/i.test(line) &&
+          !emergencyPhoneAbroad.value
+        ) {
           emergencyPhoneAbroad = makeField(phones[0], 0.9, page.pageNumber, line);
         } else if (
-          /(?:sinistre|urgence|assistance|t[ée]l|centrale|d[ée]pannage|schaden|claims|hotline|service|contact|24\/7|24h)/i.test(
+          !isMobile &&
+          /(?:sinistre|urgence|assistance|centrale|d[ée]pannage|schaden|claims|hotline|24\/7|24h)/i.test(
             line
           ) &&
           !emergencyPhoneLocal.value
         ) {
           emergencyPhoneLocal = makeField(phones[0], 0.9, page.pageNumber, line);
-        } else if (!fallbackPhone) {
+        } else if (!isMobile && !fallbackPhone) {
           fallbackPhone = { phone: phones[0], pageNumber: page.pageNumber, line };
         }
       }
@@ -446,6 +473,40 @@ export function parseInsurancePolicy(
           },
         });
       }
+    }
+  }
+
+  // Apply country insurer directory match (overrides weak/missing insurer & ensures up-to-date 24/7 claims phone)
+  const resolvedPreset =
+    matchedPreset ??
+    (insurerName.value
+      ? findInsurerPresetByName(insurerName.value, options?.countryCode)
+      : null);
+
+  if (resolvedPreset) {
+    if (!insurerName.value || insurerName.confidence < 0.85) {
+      insurerName = makeField(
+        resolvedPreset.name,
+        0.95,
+        1,
+        `Annuaire assureurs (${resolvedPreset.countryCode})`
+      );
+    }
+    if (!emergencyPhoneLocal.value) {
+      emergencyPhoneLocal = makeField(
+        resolvedPreset.claimsPhoneLocal,
+        0.92,
+        1,
+        `Numéro sinistres officiel (${resolvedPreset.name})`
+      );
+    }
+    if (!emergencyPhoneAbroad.value && resolvedPreset.claimsPhoneAbroad) {
+      emergencyPhoneAbroad = makeField(
+        resolvedPreset.claimsPhoneAbroad,
+        0.92,
+        1,
+        `Numéro étranger officiel (${resolvedPreset.name})`
+      );
     }
   }
 

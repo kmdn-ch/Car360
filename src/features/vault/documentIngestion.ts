@@ -1,4 +1,8 @@
-import type { DocumentKind, VaultDocumentMeta } from '../../domain/schemas';
+import type {
+  CountryCode,
+  DocumentKind,
+  VaultDocumentMeta,
+} from '../../domain/schemas';
 import {
   ExtractionPipeline,
   HybridSlmIntelligenceEngine,
@@ -35,6 +39,7 @@ async function analyzeBytesInternal(params: {
   mimeType: string;
   bytes: Uint8Array;
   hintKind?: DocumentKind;
+  countryCode?: CountryCode;
   onProgress?: (stage: string) => void;
 }): Promise<{
   envelope: AnyExtractionEnvelope | null;
@@ -44,7 +49,15 @@ async function analyzeBytesInternal(params: {
   extractionStatus: VaultDocumentMeta['extractionStatus'];
   errorMessage?: string;
 }> {
-  const { documentId, filename, mimeType, bytes, hintKind, onProgress } = params;
+  const {
+    documentId,
+    filename,
+    mimeType,
+    bytes,
+    hintKind,
+    countryCode,
+    onProgress,
+  } = params;
   const lowerName = filename.toLowerCase();
   const isPdf = mimeType === 'application/pdf' || lowerName.endsWith('.pdf');
   const isText = mimeType.startsWith('text/') || lowerName.endsWith('.txt');
@@ -58,6 +71,8 @@ async function analyzeBytesInternal(params: {
         documentId,
         pdfBytes: bytes,
         hintKind,
+        countryCode,
+        filename,
         onProgress,
       });
       return {
@@ -75,6 +90,8 @@ async function analyzeBytesInternal(params: {
         documentId,
         ocrResult: buildOcrResultFromPages([rawText], 'os_ocr'),
         hintKind,
+        countryCode,
+        filename,
         onProgress,
       });
       return {
@@ -92,6 +109,8 @@ async function analyzeBytesInternal(params: {
         imageBytes: bytes,
         mimeType: mimeType || 'image/jpeg',
         hintKind,
+        countryCode,
+        filename,
         onProgress,
       });
       return {
@@ -127,9 +146,10 @@ export async function ingestAndAnalyzeFile(params: {
   vehicleId: string;
   vault: EncryptedDocumentVault;
   hintKind?: DocumentKind;
+  countryCode?: CountryCode;
   onProgress?: (stage: string) => void;
 }): Promise<IngestedDocumentResult> {
-  const { file, vehicleId, vault, hintKind, onProgress } = params;
+  const { file, vehicleId, vault, hintKind, countryCode, onProgress } = params;
   const documentId = createId('doc');
   const nowIso = new Date().toISOString();
   const bytes = await readFileAsBytes(file);
@@ -147,6 +167,7 @@ export async function ingestAndAnalyzeFile(params: {
     mimeType,
     bytes,
     hintKind,
+    countryCode,
     onProgress,
   });
 
@@ -178,11 +199,15 @@ export async function reanalyzeExtractedText(params: {
   documentId: string;
   ocrResult: DocumentOcrResult;
   kind: DocumentKind;
+  countryCode?: CountryCode;
+  filename?: string;
 }): Promise<AnyExtractionEnvelope> {
   const res = await sharedPipeline.analyzeOcrResult({
     documentId: params.documentId,
     ocrResult: params.ocrResult,
     hintKind: params.kind,
+    countryCode: params.countryCode,
+    filename: params.filename,
   });
   return res.envelope;
 }
@@ -191,6 +216,7 @@ export async function reanalyzeVaultDocument(params: {
   meta: VaultDocumentMeta;
   vault: EncryptedDocumentVault;
   hintKind?: DocumentKind;
+  countryCode?: CountryCode;
   onProgress?: (stage: string) => void;
 }): Promise<IngestedDocumentResult | null> {
   const decrypted = await params.vault.getDocument(
@@ -205,6 +231,7 @@ export async function reanalyzeVaultDocument(params: {
     mimeType: decrypted.mimeType,
     bytes: decrypted.bytes,
     hintKind: params.hintKind,
+    countryCode: params.countryCode,
     onProgress: params.onProgress,
   });
 
