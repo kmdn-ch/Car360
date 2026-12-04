@@ -265,8 +265,9 @@ export function selectHighSignalContext(
       .split(/\r?\n/)
       .map((l) => l.trim())
       .filter(Boolean);
+    const headerKeep = page.pageNumber === 1 ? 10 : 3;
     const picked = lines.filter(
-      (line, idx) => idx < 4 || HIGH_SIGNAL_LINE_RE.test(line)
+      (line, idx) => idx < headerKeep || HIGH_SIGNAL_LINE_RE.test(line)
     );
     if (picked.length === 0) continue;
     const block = `[Page ${page.pageNumber}]\n${picked.join('\n')}`;
@@ -286,22 +287,97 @@ export function selectHighSignalContext(
 
 export function buildCompactSlmPrompt(
   kind: DocumentKind,
-  ocrResult: DocumentOcrResult
-): string {
-  const truncatedText = selectHighSignalContext(ocrResult, 2200);
-
+  ocrResult: DocumentOcrResult,
+  baseline?: AnyExtractionEnvelope
+): { prompt: string; maxTokens: number } {
   switch (kind) {
-    case 'insurance_policy':
-      return `Extract vehicle insurance fields as JSON with keys: insurerName, policyNumber, startDate (YYYY-MM-DD), endDate (YYYY-MM-DD), annualPremium (number), monthlyPremium (number), emergencyPhoneLocal, emergencyPhoneAbroad, exclusions (string[]), additionalCoverages ([{category: one of liability|partial_casco|full_casco|glass|parking_damage|gross_negligence|roadside|legal_protection|tire_rim|key_protection|occupants|personal_items|replacement_car|rental_cdw|other, label, isCovered: boolean, deductibleAmount: number|null, limitPerEvent: number|null, bonusProtected: boolean|null, policeReportRequired: boolean|null, quote}]).\n\nDocument:\n${truncatedText}`;
-    case 'financing_contract':
-      return `Extract leasing or auto loan fields as JSON with keys: financingType ("leasing" or "loan"), lenderName, contractNumber, dealerName, currency ("CHF" or "EUR"), startDate (YYYY-MM-DD), endDate (YYYY-MM-DD), durationMonths (integer), netVehiclePrice (number), downPayment (number), monthlyPayment (number), nominalRatePct (number), effectiveRatePct (number), residualValue (number), annualKmAllowance (integer), excessKmFee (number), damageNotificationThreshold (number), includedOptions (string[]), scheduleRows ([{monthIndex, dueDate, monthlyPayment, remainingBalance, earlyBuyoutValue}] for up to 12 key rows if a table exists).\n\nDocument:\n${truncatedText}`;
-    case 'vehicle_registration':
-      return `Extract vehicle registration (permis de circulation / carte grise) fields as JSON with keys: make, model, plateNumber, vin (17 chars), fuelType (one of petrol|diesel|hybrid|phev|ev|lpg|hydrogen|other), firstRegistrationDate (YYYY-MM-DD), color, powerKw (number), displacementCc (integer), registrationSerial.\n\nDocument:\n${truncatedText}`;
-    case 'warranty_certificate':
-      return `Extract warranty fields as JSON with keys: title, provider, category (manufacturer|extended|battery|parts|other), startDate (YYYY-MM-DD), endDate (YYYY-MM-DD), maxKm (integer), coverageSummary.\n\nDocument:\n${truncatedText}`;
+    case 'insurance_policy': {
+      const base = baseline?.payload as InsurancePolicyExtraction | undefined;
+      const missingKeys: string[] = [];
+      if (!base || shouldFill(base.insurerName)) missingKeys.push('insurerName');
+      if (!base || shouldFill(base.policyNumber)) missingKeys.push('policyNumber');
+      if (!base || shouldFill(base.startDate)) missingKeys.push('startDate (YYYY-MM-DD)');
+      if (!base || shouldFill(base.endDate)) missingKeys.push('endDate (YYYY-MM-DD)');
+      if (!base || shouldFill(base.annualPremium)) missingKeys.push('annualPremium (number)');
+      if (!base || shouldFill(base.monthlyPremium)) missingKeys.push('monthlyPremium (number)');
+      if (!base || shouldFill(base.emergencyPhoneLocal)) missingKeys.push('emergencyPhoneLocal');
+      if (!base || shouldFill(base.emergencyPhoneAbroad)) missingKeys.push('emergencyPhoneAbroad');
+      const needCovs = !base || base.coverages.length < 2;
+      if (needCovs) {
+        missingKeys.push(
+          'additionalCoverages ([{category: liability|partial_casco|full_casco|glass|parking_damage|gross_negligence|roadside|legal_protection|tire_rim|key_protection|occupants|personal_items|replacement_car|rental_cdw|other, label, isCovered, deductibleAmount}])'
+        );
+      }
+      const keysStr =
+        missingKeys.length > 0
+          ? missingKeys.join(', ')
+          : 'insurerName, policyNumber, exclusions (string[])';
+      const text = selectHighSignalContext(ocrResult, needCovs ? 1500 : 1250);
+      return {
+        prompt: `Extract vehicle insurance fields as compact JSON with ONLY these keys: ${keysStr}.\n\nDocument:\n${text}`,
+        maxTokens: needCovs ? 200 : 110,
+      };
+    }
+    case 'financing_contract': {
+      const base = baseline?.payload as FinancingContractExtraction | undefined;
+      const missingKeys: string[] = [];
+      if (!base || shouldFill(base.financingType)) missingKeys.push('financingType ("leasing"|"loan")');
+      if (!base || shouldFill(base.lenderName)) missingKeys.push('lenderName');
+      if (!base || shouldFill(base.contractNumber)) missingKeys.push('contractNumber');
+      if (!base || shouldFill(base.startDate)) missingKeys.push('startDate (YYYY-MM-DD)');
+      if (!base || shouldFill(base.endDate)) missingKeys.push('endDate (YYYY-MM-DD)');
+      if (!base || shouldFill(base.durationMonths)) missingKeys.push('durationMonths (int)');
+      if (!base || shouldFill(base.monthlyPayment)) missingKeys.push('monthlyPayment (number)');
+      if (!base || shouldFill(base.residualValue)) missingKeys.push('residualValue (number)');
+      if (!base || shouldFill(base.annualKmAllowance)) missingKeys.push('annualKmAllowance (int)');
+      if (!base || shouldFill(base.nominalRatePct)) missingKeys.push('nominalRatePct (number)');
+      const needRows = !base || base.amortizationSchedule.rows.length < 2;
+      if (needRows) {
+        missingKeys.push(
+          'scheduleRows ([{monthIndex, dueDate, monthlyPayment, remainingBalance, earlyBuyoutValue}] up to 8 rows)'
+        );
+      }
+      const keysStr =
+        missingKeys.length > 0
+          ? missingKeys.join(', ')
+          : 'lenderName, contractNumber, includedOptions (string[])';
+      const text = selectHighSignalContext(ocrResult, needRows ? 1600 : 1250);
+      return {
+        prompt: `Extract leasing or auto loan fields as compact JSON with ONLY these keys: ${keysStr}.\n\nDocument:\n${text}`,
+        maxTokens: needRows ? 220 : 110,
+      };
+    }
+    case 'vehicle_registration': {
+      const base = baseline?.payload as VehicleRegistrationExtraction | undefined;
+      const missingKeys: string[] = [];
+      if (!base || shouldFill(base.make)) missingKeys.push('make');
+      if (!base || shouldFill(base.model)) missingKeys.push('model');
+      if (!base || shouldFill(base.plateNumber)) missingKeys.push('plateNumber');
+      if (!base || shouldFill(base.vin)) missingKeys.push('vin (17 chars)');
+      if (!base || shouldFill(base.fuelType)) missingKeys.push('fuelType (petrol|diesel|hybrid|phev|ev|lpg|hydrogen|other)');
+      if (!base || shouldFill(base.firstRegistrationDate)) missingKeys.push('firstRegistrationDate (YYYY-MM-DD)');
+      if (!base || shouldFill(base.powerKw)) missingKeys.push('powerKw (number)');
+      const text = selectHighSignalContext(ocrResult, 1150);
+      return {
+        prompt: `Extract vehicle registration fields as compact JSON with keys: ${missingKeys.join(', ') || 'make, model, plateNumber, vin'}.\n\nDocument:\n${text}`,
+        maxTokens: 110,
+      };
+    }
+    case 'warranty_certificate': {
+      const text = selectHighSignalContext(ocrResult, 1150);
+      return {
+        prompt: `Extract warranty fields as compact JSON with keys: title, provider, category (manufacturer|extended|battery|parts|other), startDate (YYYY-MM-DD), endDate (YYYY-MM-DD), maxKm (int).\n\nDocument:\n${text}`,
+        maxTokens: 110,
+      };
+    }
     case 'maintenance_invoice':
-    default:
-      return `Extract garage invoice fields as JSON with keys: providerName, date (YYYY-MM-DD), odometerKm (integer), totalAmount (number), category (oil|service|brakes|tires|inspection|repair|accessory|wash_care|other), title, lineItems (string[]).\n\nDocument:\n${truncatedText}`;
+    default: {
+      const text = selectHighSignalContext(ocrResult, 1150);
+      return {
+        prompt: `Extract garage invoice fields as compact JSON with keys: providerName, date (YYYY-MM-DD), odometerKm (int), totalAmount (number), category (oil|service|brakes|tires|inspection|repair|accessory|wash_care|other), title.\n\nDocument:\n${text}`,
+        maxTokens: 110,
+      };
+    }
   }
 }
 
@@ -496,11 +572,16 @@ export class HybridSlmIntelligenceEngine implements DocumentIntelligenceEngine {
       }
     }
 
-    // Step 2: Run full type-specific structured JSON extraction via local AI
+    // Step 2: Run targeted structured JSON extraction ONLY for missing/low-confidence fields
+    const { prompt, maxTokens } = buildCompactSlmPrompt(
+      baseline.detectedKind,
+      params.ocrResult,
+      baseline
+    );
     const rawJson = await this.runtime.generateJson({
       systemPrompt: SYSTEM_PROMPT,
-      userPrompt: buildCompactSlmPrompt(baseline.detectedKind, params.ocrResult),
-      maxTokens: 320,
+      userPrompt: prompt,
+      maxTokens,
     });
 
     const parsedRaw = extractJsonBlock(rawJson);

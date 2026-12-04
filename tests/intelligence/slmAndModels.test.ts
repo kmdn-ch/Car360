@@ -9,8 +9,10 @@ import {
   HybridSlmIntelligenceEngine,
   LocalModelManager,
   ModelIntegrityError,
+  buildCompactSlmPrompt,
   buildOcrResultFromPages,
   extractJsonBlock,
+  isCompleteJsonObject,
   type LocalSlmRuntime,
 } from '../../src/intelligence';
 import { sha256Hex } from '../../src/storage/crypto';
@@ -79,9 +81,18 @@ describe('LocalModelManager (SHA-256 verified opt-in packs)', () => {
 });
 
 describe('HybridSlmIntelligenceEngine (constrained JSON + deterministic guardrails)', () => {
-  it('extracts JSON from markdown-fenced SLM output cleanly', () => {
+  it('extracts JSON from markdown-fenced SLM output cleanly and detects balanced JSON objects', () => {
     expect(extractJsonBlock('```json\n{"a": 1}\n```')).toEqual({ a: 1 });
     expect(extractJsonBlock('not json at all')).toBeNull();
+    expect(isCompleteJsonObject('{"a": "text with } inside"}')).toBe(true);
+    expect(isCompleteJsonObject('{"a": {"b": 1}')).toBe(false);
+
+    const compact = buildCompactSlmPrompt(
+      'insurance_policy',
+      buildOcrResultFromPages([SYNTHETIC_INSURANCE_POLICY_TEXT])
+    );
+    expect(compact.prompt).toContain('Extract vehicle insurance fields');
+    expect(compact.maxTokens).toBeLessThanOrEqual(200);
   });
 
   it('enriches missing insurance coverages and exclusions while preserving high-confidence deterministic fields', async () => {

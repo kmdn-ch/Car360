@@ -1,8 +1,15 @@
 import type { LocalSlmRuntime } from './slmEngine';
 import { LocalModelManager } from './modelManager';
 
+interface WllamaStreamChunk {
+  choices?: { delta?: { content?: string | null } }[];
+}
+
 interface WllamaLike {
   isModelLoaded(): boolean;
+  isMultithread?(): boolean;
+  getNumThreads?(): number;
+  isSupportWebGPU?(): boolean;
   loadModel(
     blobs: Blob[],
     params?: {
@@ -16,18 +23,46 @@ interface WllamaLike {
   ): Promise<void>;
   createChatCompletion(options: {
     messages: { role: 'system' | 'user' | 'assistant'; content: string }[];
-    stream?: false;
+    stream: true;
     abortSignal?: AbortSignal;
     temperature?: number;
     max_tokens?: number;
     response_format?: { type: 'json_object' | 'text' };
-  }): Promise<{
-    choices: { message: { content?: string | null } }[];
-  }>;
+  }): Promise<AsyncIterable<WllamaStreamChunk>>;
   exit(): Promise<void>;
 }
 
-const LOCAL_SLM_TIMEOUT_MS = 45_000;
+const LOCAL_SLM_TIMEOUT_MS = 60_000;
+
+export function isCompleteJsonObject(text: string): boolean {
+  const start = text.indexOf('{');
+  if (start === -1) return false;
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let i = start; i < text.length; i += 1) {
+    const ch = text[i];
+    if (escaped) {
+      escaped = false;
+      continue;
+    }
+    if (ch === '\\' && inString) {
+      escaped = true;
+      continue;
+    }
+    if (ch === '"') {
+      inString = !inString;
+      continue;
+    }
+    if (inString) continue;
+    if (ch === '{') depth += 1;
+    else if (ch === '}') {
+      depth -= 1;
+      if (depth === 0) return true;
+    }
+  }
+  return false;
+}
 
 /**
  * 100% local in-app LLM runtime powered by @wllama/wllama (llama.cpp WebAssembly).
@@ -109,10 +144,16 @@ export class WllamaLocalSlmRuntime implements LocalSlmRuntime {
         type: 'application/octet-stream',
       });
 
+      const hwThreads =
+        typeof navigator !== 'undefined' && navigator.hardwareConcurrency
+          ? Math.min(8, Math.max(2, Math.floor(navigator.hardwareConcurrency / 2)))
+          : 4;
+
       const loadOptions = {
-        n_ctx: 2048,
+        n_ctx: 1536,
         n_batch: 512,
         n_parallel: 1,
+        n_threads: hwThreads,
         warmup: false,
       };
 
@@ -135,7 +176,7 @@ export class WllamaLocalSlmRuntime implements LocalSlmRuntime {
 
       const startedAt = Date.now();
       console.log(
-        `[Car360 AI] Loading local model "${model.id}" (${Math.round(bytes.byteLength / (1024 * 1024))} MiB)...`
+        `[Car360 AI] Loading local model "${model.id}" (${Math.round(bytes.byteLength / (1024 * 1024))} MiB, crossOriginIsolated=${String(typeof self !== 'undefined' && Boolean(self.crossOriginIsolated))})...`
       );
 
       let wllama;
@@ -150,10 +191,11 @@ export class WllamaLocalSlmRuntime implements LocalSlmRuntime {
         wllama = await initWithParams({ n_gpu_layers: 0 });
       }
 
+      const loadedLike = wllama as unknown as WllamaLike;
       console.log(
-        `[Car360 AI] Model "${model.id}" loaded in ${Date.now() - startedAt} ms`
+        `[Car360 AI] Model "${model.id}" loaded in ${Date.now() - startedAt} ms (multithread=${String(loadedLike.isMultithread?.())}, threads=${String(loadedLike.getNumThreads?.())}, webgpu=${String(loadedLike.isSupportWebGPU?.())})`
       );
-      this.instance = wllama as unknown as WllamaLike;
+      this.instance = loadedLike;
       this.loadedModelId = model.id;
       return this.instance;
     })().finally(() => {
@@ -171,24 +213,58 @@ export class WllamaLocalSlmRuntime implements LocalSlmRuntime {
     const startedAt = Date.now();
     const wllama = await this.ensureLoaded();
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), LOCAL_SLM_TIMEOUT_MS);
+    let timedOut = false;
+    let stoppedEarly = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, LOCAL_SLM_TIMEOUT_MS);
+
+    let accumulated = '';
     try {
-      const res = await wllama.createChatCompletion({
+      const stream = await wllama.createChatCompletion({
         messages: [
           { role: 'system', content: params.systemPrompt },
           { role: 'user', content: params.userPrompt },
         ],
-        stream: false,
+        stream: true,
         abortSignal: controller.signal,
         temperature: 0.05,
         max_tokens: params.maxTokens,
         response_format: { type: 'json_object' },
       });
-      const content = res.choices[0]?.message?.content ?? '{}';
+
+      for await (const chunk of stream) {
+        const delta = chunk.choices?.[0]?.delta?.content;
+        if (delta) {
+          accumulated += delta;
+          if (isCompleteJsonObject(accumulated)) {
+            stoppedEarly = true;
+            controller.abort();
+            break;
+          }
+        }
+      }
+
       console.log(
-        `[Car360 AI] Inference finished in ${Date.now() - startedAt} ms (${content.length} chars)`
+        `[Car360 AI] Inference finished in ${Date.now() - startedAt} ms (${accumulated.length} chars${stoppedEarly ? ', early-stop' : ''})`
       );
-      return content;
+      return accumulated || '{}';
+    } catch (err) {
+      if (stoppedEarly && accumulated.includes('{')) {
+        console.log(
+          `[Car360 AI] Inference finished in ${Date.now() - startedAt} ms (${accumulated.length} chars, early-stop)`
+        );
+        return accumulated;
+      }
+      // If timeout fired after Qwen already emitted partial JSON fields, recover them instead of discarding
+      if (timedOut && accumulated.includes('{') && accumulated.includes(':')) {
+        console.warn(
+          `[Car360 AI] Timeout after ${Date.now() - startedAt} ms — recovering partial JSON (${accumulated.length} chars)`
+        );
+        return accumulated;
+      }
+      throw err;
     } finally {
       clearTimeout(timer);
     }
