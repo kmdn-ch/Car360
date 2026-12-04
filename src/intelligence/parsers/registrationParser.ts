@@ -1,3 +1,4 @@
+import { splitKnownVehicleMakeAndModel } from '../../domain/presets/vehicles';
 import type { FuelType, VehicleRegistrationExtraction } from '../../domain/schemas';
 import {
   emptyField,
@@ -120,13 +121,36 @@ export function parseVehicleRegistration(
 
       // Swiss field 21 (Marque et type) MUST be checked before standalone EU D.1 (Marque)
       if (!make.value) {
-        const ch21 = trimmed.match(
-          /(?:^|\b)(?:21\s+)?marque\s+et\s+type\s*[:.]?\s*([A-Za-z0-9À-ÿ-]+)\s+(.{2,60})/i
+        const ch21Full = trimmed.match(
+          /(?:^|\b)(?:21\s+)?marque\s+et\s+type\s*[:.]?\s*(.{3,80})/i
         );
-        if (ch21?.[1] && ch21[2]) {
-          make = makeField(ch21[1].trim(), 0.88, page.pageNumber, trimmed);
-          if (!model.value) {
-            model = makeField(ch21[2].trim(), 0.85, page.pageNumber, trimmed);
+        if (ch21Full?.[1]) {
+          const knownSplit = splitKnownVehicleMakeAndModel(ch21Full[1]);
+          if (knownSplit) {
+            make = makeField(knownSplit.make, 0.94, page.pageNumber, trimmed);
+            if (!model.value && knownSplit.model) {
+              model = makeField(knownSplit.model, 0.9, page.pageNumber, trimmed);
+            }
+          } else {
+            const fallbackSplit = ch21Full[1]
+              .trim()
+              .match(/^([A-Za-z0-9À-ÿ-]+)\s+(.{2,60})$/);
+            if (fallbackSplit?.[1] && fallbackSplit[2]) {
+              make = makeField(
+                fallbackSplit[1].trim(),
+                0.88,
+                page.pageNumber,
+                trimmed
+              );
+              if (!model.value) {
+                model = makeField(
+                  fallbackSplit[2].trim(),
+                  0.85,
+                  page.pageNumber,
+                  trimmed
+                );
+              }
+            }
           }
         } else {
           const d1 = trimmed.match(
@@ -134,7 +158,18 @@ export function parseVehicleRegistration(
           );
           if (d1?.[1]) {
             const val = d1[1].split(/\s{2,}|\bD\.3\b|\bmod[èe]le\b/i)[0]?.trim();
-            if (val) make = makeField(val, 0.88, page.pageNumber, trimmed);
+            if (val) {
+              const knownSplit = splitKnownVehicleMakeAndModel(val);
+              make = makeField(
+                knownSplit ? knownSplit.make : val,
+                knownSplit ? 0.92 : 0.88,
+                page.pageNumber,
+                trimmed
+              );
+              if (!model.value && knownSplit?.model) {
+                model = makeField(knownSplit.model, 0.86, page.pageNumber, trimmed);
+              }
+            }
           }
         }
       }

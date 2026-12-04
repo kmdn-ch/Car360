@@ -87,7 +87,10 @@ export class RulesOnlyIntelligenceEngine implements DocumentIntelligenceEngine {
       }
 
       case 'financing_contract': {
-        const payload = parseFinancingContract(ocrResult);
+        const payload = parseFinancingContract(ocrResult, {
+          countryCode,
+          filename,
+        });
         return createExtractionEnvelopeSchema(
           FinancingContractExtractionSchema
         ).parse({

@@ -1,4 +1,11 @@
-import type { FinancingContractExtraction } from '../../domain/schemas';
+import {
+  detectLenderPresetInText,
+  findLenderPresetByName,
+} from '../../domain/presets/lenders';
+import type {
+  CountryCode,
+  FinancingContractExtraction,
+} from '../../domain/schemas';
 import {
   detectCurrency,
   emptyField,
@@ -115,7 +122,11 @@ function parseAmortizationSchedule(
   let detectedRoles: ColumnRole[] | null = null;
 
   for (const page of ocr.pages) {
-    const lines = page.rawText.split(/\r?\n/);
+    const rawLines = page.rawText.split(/\r?\n/);
+    const geometricTableLines = (page.tables ?? []).flatMap((tbl) =>
+      tbl.map((row) => row.join('  |  '))
+    );
+    const lines = [...geometricTableLines, ...rawLines];
 
     for (const rawLine of lines) {
       const line = rawLine.trim();
@@ -345,9 +356,15 @@ function computeMedian(values: number[]): number | null {
  * including amortization & early-buyout schedules and schedule-derived inference.
  */
 export function parseFinancingContract(
-  ocr: DocumentOcrResult
+  ocr: DocumentOcrResult,
+  options?: { countryCode?: CountryCode; filename?: string }
 ): FinancingContractExtraction {
   const fullText = ocr.pages.map((p) => p.rawText).join('\n');
+  const matchedLenderPreset = detectLenderPresetInText(
+    fullText,
+    options?.countryCode,
+    options?.filename
+  );
 
   const isLeasing =
     /leasing|valeur\s+r[ée]siduelle|restwert|bailleur|redevance\s+mensuelle|loyer\s+mensuel/i.test(
@@ -721,6 +738,32 @@ export function parseFinancingContract(
         0.8,
         amortizationSchedule.provenance?.pageNumber ?? 1,
         `Solde final du tableau (${lastRow.remainingBalance})`
+      );
+    }
+  }
+
+  // Enrich from country-preloaded lenders directory (text/filename match or extracted lender name)
+  const resolvedLenderPreset =
+    matchedLenderPreset ??
+    (lenderName.value
+      ? findLenderPresetByName(lenderName.value, options?.countryCode)
+      : null);
+
+  if (resolvedLenderPreset) {
+    if (!lenderName.value || lenderName.confidence < 0.85) {
+      lenderName = makeField(
+        resolvedLenderPreset.name,
+        0.95,
+        1,
+        `Annuaire organismes (${resolvedLenderPreset.countryCode})`
+      );
+    }
+    if (!lenderPhone.value) {
+      lenderPhone = makeField(
+        resolvedLenderPreset.phone,
+        0.92,
+        1,
+        `Service client officiel (${resolvedLenderPreset.name})`
       );
     }
   }

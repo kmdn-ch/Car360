@@ -1,17 +1,9 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Cpu, Download, FileUp, RefreshCw, Trash2 } from 'lucide-react';
+import React, { useMemo, useRef, useState } from 'react';
+import { Download, FileUp, RefreshCw, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useGarage } from '../../app/GarageProvider';
 import type { DocumentKind, VaultDocumentMeta } from '../../domain/schemas';
-import {
-  LOCAL_MODEL_CATALOG,
-  type InstalledModelRecord,
-  type ModelDownloadProgress,
-} from '../../intelligence';
-import {
-  primaryBtnClass,
-  secondaryBtnClass,
-} from '../../shared/components/FormPrimitives';
+import { primaryBtnClass } from '../../shared/components/FormPrimitives';
 import { triggerBlobDownload } from '../../shared/utils/files';
 import { formatDateDisplay } from '../../shared/utils/format';
 import { DOCUMENT_IMPORT_ACCEPT } from './documentIngestion';
@@ -32,10 +24,8 @@ export const DocumentsVaultView: React.FC = () => {
     state,
     activeVehicle,
     vault,
-    modelManager,
     isAnalyzingDocument,
     analysisStage: globalAnalysisStage,
-    setActiveTab,
     updateState,
     ingestDocumentForActiveVehicle,
     reanalyzeStoredDocument,
@@ -47,18 +37,6 @@ export const DocumentsVaultView: React.FC = () => {
   const [reanalyzingId, setReanalyzingId] = useState<string | null>(null);
   const analyzing = isAnalyzingDocument;
   const analysisStage = globalAnalysisStage;
-  const [installedModel, setInstalledModel] =
-    useState<InstalledModelRecord | null>(null);
-  const [downloadProgress, setDownloadProgress] =
-    useState<ModelDownloadProgress | null>(null);
-  const [downloadError, setDownloadError] = useState<string | null>(null);
-
-  useEffect(() => {
-    void modelManager
-      .getPrimaryInstalledGgufModel()
-      .then(setInstalledModel)
-      .catch(() => setInstalledModel(null));
-  }, [modelManager]);
 
   const countryCode = state.settings.countryCode;
 
@@ -79,7 +57,6 @@ export const DocumentsVaultView: React.FC = () => {
     if (stage.startsWith('ocr:')) {
       return t('vault.stageOcr', { step: stage.slice(4) });
     }
-    if (stage === 'ai') return t('vault.stageAi');
     if (stage === 'rules') return t('vault.stageRules');
     return t('vault.analyzing');
   };
@@ -124,109 +101,8 @@ export const DocumentsVaultView: React.FC = () => {
     }));
   };
 
-  const handleInstallFastLocalAi = async () => {
-    const fastSpec = LOCAL_MODEL_CATALOG.find(
-      (m) => m.id === 'qwen-2.5-0.5b-q4'
-    );
-    if (!fastSpec) return;
-    setDownloadError(null);
-    setDownloadProgress({ loadedBytes: 0, totalBytes: 1, percent: 0 });
-    try {
-      const record = await modelManager.downloadAndInstallModel({
-        spec: fastSpec,
-        onProgress: setDownloadProgress,
-      });
-      setInstalledModel(record);
-      await updateState((prev) => ({
-        ...prev,
-        settings: { ...prev.settings, aiMode: 'local_slm' },
-      }));
-      showToast(t('settings.aiInstalled'));
-    } catch {
-      setDownloadError(t('settings.aiDownloadError'));
-    } finally {
-      setDownloadProgress(null);
-    }
-  };
-
   return (
     <div className="space-y-4">
-      {/* Local On-Device AI Status / 1-Click Opt-in Installer */}
-      {installedModel ? (
-        <div className="flex items-center justify-between gap-2 rounded-[6px] border border-emerald-500/25 bg-emerald-500/[0.06] px-3 py-2 text-[11px] text-emerald-300">
-          <div className="flex items-center gap-2 min-w-0">
-            <Cpu className="h-3.5 w-3.5 shrink-0" />
-            <span className="truncate font-medium">
-              {t('vault.aiReadyBadge', { model: installedModel.name })}
-            </span>
-          </div>
-          {installedModel.id === 'qwen-2.5-0.5b-q4' && (
-            <button
-              type="button"
-              disabled={analyzing}
-              onClick={() => setActiveTab('settings')}
-              className="shrink-0 rounded-[4px] border border-emerald-500/35 px-2 py-0.5 text-[10px] font-medium text-emerald-200 hover:bg-emerald-500/15 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-            >
-              {t('vault.aiUpgradeBtn')}
-            </button>
-          )}
-        </div>
-      ) : (
-        <div className="space-y-2 rounded-[6px] border border-white/[0.1] bg-[#0C1018] p-3">
-          <div className="flex items-start gap-2.5">
-            <Cpu className="h-4 w-4 shrink-0 text-[#60A5FA] mt-0.5" />
-            <div className="min-w-0 flex-1 space-y-0.5">
-              <div className="text-xs font-semibold text-slate-100">
-                {t('vault.aiSetupTitle')}
-              </div>
-              <p className="text-[11px] text-slate-400 leading-relaxed">
-                {t('vault.aiSetupSubtitle')}
-              </p>
-            </div>
-          </div>
-
-          {downloadProgress ? (
-            <div className="space-y-1.5 pt-1">
-              <div className="h-[3px] w-full bg-white/[0.08]">
-                <div
-                  className="h-full bg-[#2F6BFF] transition-all"
-                  style={{ width: `${downloadProgress.percent}%` }}
-                />
-              </div>
-              <div className="flex justify-between text-[11px] text-slate-400 tabular-nums">
-                <span>
-                  {t('settings.aiDownloading', {
-                    pct: downloadProgress.percent,
-                  })}
-                </span>
-                <span>
-                  {Math.round(downloadProgress.loadedBytes / (1024 * 1024))} /{' '}
-                  {Math.max(
-                    1,
-                    Math.round(downloadProgress.totalBytes / (1024 * 1024))
-                  )}{' '}
-                  Mo
-                </span>
-              </div>
-            </div>
-          ) : (
-            <button
-              type="button"
-              disabled={analyzing}
-              onClick={() => void handleInstallFastLocalAi()}
-              className={`${secondaryBtnClass} w-full text-xs`}
-            >
-              <Download className="h-3.5 w-3.5 text-[#60A5FA]" />
-              {t('vault.aiInstallBtn')}
-            </button>
-          )}
-
-          {downloadError && (
-            <p className="text-[11px] text-rose-400">{downloadError}</p>
-          )}
-        </div>
-      )}
-
       <input
         ref={fileInputRef}
         type="file"

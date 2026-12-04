@@ -5,6 +5,7 @@ import type { DocumentOcrResult, PageTextBlock } from './types';
 interface PositionedItem {
   x: number;
   y: number;
+  width: number;
   str: string;
 }
 
@@ -15,9 +16,9 @@ interface TextRow {
 }
 
 const Y_ROW_TOLERANCE = 3.5;
-const X_COLUMN_GAP = 14;
+const X_COLUMN_GAP = 10;
 
-function clusterItemsIntoRows(items: PositionedItem[]): TextRow[] {
+export function clusterItemsIntoRows(items: PositionedItem[]): TextRow[] {
   if (items.length === 0) return [];
 
   // PDF coordinates have origin at bottom-left, so higher Y appears higher on page.
@@ -57,8 +58,9 @@ function clusterItemsIntoRows(items: PositionedItem[]): TextRow[] {
         } else {
           currentCell = currentCell ? `${currentCell} ${text}` : text;
         }
-        // Approximate item width (~5pt per character) for gap detection
-        prevEndX = item.x + text.length * 4.8;
+        const effectiveWidth =
+          item.width > 0 ? item.width : text.length * 4.8;
+        prevEndX = item.x + effectiveWidth;
       }
       if (currentCell.trim()) {
         cells.push(currentCell.trim());
@@ -180,8 +182,12 @@ export async function extractTextFromPdfBytes(
           const transform = rawItem.transform as number[];
           const x = transform[4] ?? 0;
           const y = transform[5] ?? 0;
+          const width =
+            'width' in rawItem && typeof rawItem.width === 'number'
+              ? rawItem.width
+              : 0;
           if (rawItem.str.trim().length > 0) {
-            positioned.push({ x, y, str: rawItem.str });
+            positioned.push({ x, y, width, str: rawItem.str });
           }
         }
       }

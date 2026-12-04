@@ -5,13 +5,10 @@ import type {
 } from '../../domain/schemas';
 import {
   ExtractionPipeline,
-  HybridSlmIntelligenceEngine,
   buildOcrResultFromPages,
-  sharedWllamaRuntime,
   type AnyExtractionEnvelope,
   type DocumentOcrResult,
 } from '../../intelligence';
-import { CapacitorLocalSlmRuntime } from '../../native';
 import type { EncryptedDocumentVault } from '../../storage';
 import { readFileAsBytes } from '../../shared/utils/files';
 import { createId } from '../../shared/utils/format';
@@ -27,11 +24,7 @@ export interface IngestedDocumentResult {
   errorMessage?: string;
 }
 
-const nativeSlmEngine = new HybridSlmIntelligenceEngine(
-  new CapacitorLocalSlmRuntime()
-);
-const wllamaSlmEngine = new HybridSlmIntelligenceEngine(sharedWllamaRuntime);
-const sharedPipeline = new ExtractionPipeline([nativeSlmEngine, wllamaSlmEngine]);
+const sharedPipeline = new ExtractionPipeline();
 
 async function analyzeBytesInternal(params: {
   documentId: string;

@@ -1,17 +1,16 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Download, Lock, Pencil, Plus, Trash2, Upload } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useGarage } from '../../app/GarageProvider';
 import { VehicleEditModal } from '../vehicles/VehicleEditModal';
 import { COUNTRY_PROFILES } from '../../domain/presets/countries';
-import type { CountryCode, FuelType, Vehicle } from '../../domain/schemas';
+import { getInsurerPresetsForCountry } from '../../domain/presets/insurers';
+import { getLenderPresetsForCountry } from '../../domain/presets/lenders';
 import {
-  LOCAL_MODEL_CATALOG,
-  sharedWllamaRuntime,
-  type InstalledModelRecord,
-  type LocalModelSpec,
-  type ModelDownloadProgress,
-} from '../../intelligence';
+  getModelsForMake,
+  getVehicleMakePresets,
+} from '../../domain/presets/vehicles';
+import type { CountryCode, FuelType, Vehicle } from '../../domain/schemas';
 import {
   createEncryptedBackup,
   createPlaintextPortabilityExport,
@@ -27,7 +26,7 @@ import {
   selectClass,
 } from '../../shared/components/FormPrimitives';
 import { Modal } from '../../shared/components/Modal';
-import { downloadTextFile, readFileAsBytes } from '../../shared/utils/files';
+import { downloadTextFile } from '../../shared/utils/files';
 import { createId, todayIsoDate } from '../../shared/utils/format';
 
 export const SettingsView: React.FC = () => {
@@ -36,7 +35,6 @@ export const SettingsView: React.FC = () => {
     state,
     activeVehicle,
     vault,
-    modelManager,
     enableAppLock,
     disableAppLock,
     updateState,
@@ -46,7 +44,6 @@ export const SettingsView: React.FC = () => {
   } = useGarage();
 
   const restoreInputRef = useRef<HTMLInputElement>(null);
-  const modelFileInputRef = useRef<HTMLInputElement>(null);
 
   const [password, setPassword] = useState('');
   const [backupBusy, setBackupBusy] = useState(false);
@@ -57,19 +54,6 @@ export const SettingsView: React.FC = () => {
   const [pinModalOpen, setPinModalOpen] = useState(false);
   const [pinDraft, setPinDraft] = useState('');
 
-  // Local AI model state
-  const [installedModels, setInstalledModels] = useState<
-    InstalledModelRecord[]
-  >([]);
-  const [sideloadTargetId, setSideloadTargetId] =
-    useState<string>('qwen-2.5-0.5b-q4');
-  const [downloadingModelId, setDownloadingModelId] = useState<string | null>(
-    null
-  );
-  const [downloadProgress, setDownloadProgress] =
-    useState<ModelDownloadProgress | null>(null);
-  const [aiError, setAiError] = useState<string | null>(null);
-
   // Add / Edit vehicle modals
   const [addVehOpen, setAddVehOpen] = useState(false);
   const [editingVehicle, setEditingVehicle] = useState<Vehicle | null>(null);
@@ -79,9 +63,17 @@ export const SettingsView: React.FC = () => {
   const [vPlate, setVPlate] = useState('');
   const [vKm, setVKm] = useState('0');
 
-  useEffect(() => {
-    void modelManager.listInstalledModels().then(setInstalledModels);
-  }, [modelManager]);
+  const countryCode = state.settings.countryCode;
+  const preloadedInsurersCount = useMemo(
+    () => getInsurerPresetsForCountry(countryCode).length,
+    [countryCode]
+  );
+  const preloadedLendersCount = useMemo(
+    () => getLenderPresetsForCountry(countryCode).length,
+    [countryCode]
+  );
+  const vehicleMakePresets = useMemo(() => getVehicleMakePresets(), []);
+  const suggestedModels = useMemo(() => getModelsForMake(vMake), [vMake]);
 
   const handleCountryChange = async (code: CountryCode) => {
     const profile = COUNTRY_PROFILES[code];
@@ -137,66 +129,6 @@ export const SettingsView: React.FC = () => {
     setVPlate('');
     setVKm('0');
     setAddVehOpen(false);
-  };
-
-  const handleSideloadModelFile = async (
-    e: React.ChangeEvent<HTMLInputElement>
-  ) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    const spec = LOCAL_MODEL_CATALOG.find((m) => m.id === sideloadTargetId);
-    const bytes = await readFileAsBytes(file);
-    await modelManager.installModelBytes({
-      modelId: sideloadTargetId,
-      name: spec?.name ?? file.name,
-      bytes,
-      source: 'offline_sideload',
-    });
-    const list = await modelManager.listInstalledModels();
-    setInstalledModels(list);
-    await updateState((prev) => ({
-      ...prev,
-      settings: { ...prev.settings, aiMode: 'local_slm' },
-    }));
-    showToast(t('settings.aiInstalled'));
-  };
-
-  const handleDownloadModel = async (spec: LocalModelSpec) => {
-    setAiError(null);
-    setDownloadingModelId(spec.id);
-    setDownloadProgress({ loadedBytes: 0, totalBytes: 1, percent: 0 });
-    try {
-      await modelManager.downloadAndInstallModel({
-        spec,
-        onProgress: setDownloadProgress,
-      });
-      const list = await modelManager.listInstalledModels();
-      setInstalledModels(list);
-      await updateState((prev) => ({
-        ...prev,
-        settings: { ...prev.settings, aiMode: 'local_slm' },
-      }));
-      showToast(t('settings.aiInstalled'));
-    } catch {
-      setAiError(t('settings.aiDownloadError'));
-    } finally {
-      setDownloadingModelId(null);
-      setDownloadProgress(null);
-    }
-  };
-
-  const handleUninstallModel = async (modelId: string) => {
-    await sharedWllamaRuntime.unload();
-    await modelManager.uninstallModel(modelId);
-    const list = await modelManager.listInstalledModels();
-    setInstalledModels(list);
-    if (list.length === 0) {
-      await updateState((prev) => ({
-        ...prev,
-        settings: { ...prev.settings, aiMode: 'rules_only' },
-      }));
-    }
   };
 
   const handleExportEncrypted = async () => {
@@ -356,103 +288,53 @@ export const SettingsView: React.FC = () => {
         </Field>
       </section>
 
-      {/* Local AI Models (Opt-in On-Device) */}
+      {/* Preloaded Offline Country Directories & OCR Engine */}
       <section className="space-y-2.5 pt-4 border-t border-white/[0.08]">
         <div className="flex items-center justify-between">
-          <h2 className={sectionTitleClass}>{t('settings.aiTitle')}</h2>
-          <span className="text-[11px] text-slate-400">
-            {state.settings.aiMode === 'local_slm'
-              ? t('settings.aiModeSlm')
-              : t('settings.aiModeRules')}
+          <h2 className={sectionTitleClass}>{t('settings.presetsTitle')}</h2>
+          <span className="text-[11px] font-medium text-emerald-400">
+            {t('settings.presetsOfflineBadge')}
           </span>
         </div>
 
-        <div className="divide-y divide-white/[0.08] border-y border-white/[0.08]">
-          {LOCAL_MODEL_CATALOG.filter((m) => m.runtime !== 'os_native').map(
-            (spec) => {
-              const installed = installedModels.find((m) => m.id === spec.id);
-              return (
-                <div
-                  key={spec.id}
-                  className="flex items-center justify-between gap-2 py-2.5 text-xs"
-                >
-                  <div className="min-w-0">
-                    <div className="font-medium truncate">{spec.name}</div>
-                    <div className="text-[11px] text-slate-500">
-                      ~{spec.estimatedSizeMb} Mo · {spec.license} ·{' '}
-                      <span
-                        className={
-                          installed ? 'text-emerald-400' : 'text-slate-500'
-                        }
-                      >
-                        {installed
-                          ? t('settings.aiInstalled')
-                          : t('settings.aiNotInstalled')}
-                      </span>
-                    </div>
-                  </div>
-                  {installed ? (
-                    <button
-                      type="button"
-                      onClick={() => void handleUninstallModel(spec.id)}
-                      className="rounded-[4px] border border-white/[0.12] px-2.5 py-1 text-[11px] text-rose-300 cursor-pointer shrink-0"
-                    >
-                      {t('settings.aiRemoveBtn')}
-                    </button>
-                  ) : downloadingModelId === spec.id && downloadProgress ? (
-                    <span className="text-[11px] text-[#60A5FA] tabular-nums shrink-0">
-                      {t('settings.aiDownloading', {
-                        pct: downloadProgress.percent,
-                      })}
-                    </span>
-                  ) : (
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      {spec.downloadUrl && (
-                        <button
-                          type="button"
-                          disabled={Boolean(downloadingModelId)}
-                          onClick={() => void handleDownloadModel(spec)}
-                          className="rounded-[4px] bg-[#2F6BFF] px-2.5 py-1 text-[11px] font-medium text-white disabled:opacity-50 cursor-pointer"
-                        >
-                          {t('settings.aiDownloadBtn')}
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        disabled={Boolean(downloadingModelId)}
-                        onClick={() => {
-                          setSideloadTargetId(spec.id);
-                          modelFileInputRef.current?.click();
-                        }}
-                        className="rounded-[4px] border border-white/[0.12] px-2 py-1 text-[11px] text-slate-200 disabled:opacity-50 cursor-pointer"
-                      >
-                        {t('settings.aiSideloadShort')}
-                      </button>
-                    </div>
-                  )}
-                </div>
-              );
-            }
-          )}
-        </div>
-
-        {downloadProgress && downloadingModelId && (
-          <div className="h-[3px] w-full bg-white/[0.08]">
-            <div
-              className="h-full bg-[#2F6BFF] transition-all"
-              style={{ width: `${downloadProgress.percent}%` }}
-            />
+        <div className="divide-y divide-white/[0.08] border-y border-white/[0.08] text-xs">
+          <div className="flex items-center justify-between py-2.5">
+            <span className="text-slate-400">
+              {t('settings.presetsInsurers', {
+                country: t(`country.names.${countryCode}`),
+              })}
+            </span>
+            <span className="font-mono font-semibold text-slate-100">
+              {preloadedInsurersCount}
+            </span>
           </div>
-        )}
-        {aiError && <p className="text-xs text-rose-400">{aiError}</p>}
-
-        <input
-          ref={modelFileInputRef}
-          type="file"
-          accept=".gguf,.task,.litertlm,.bin"
-          onChange={handleSideloadModelFile}
-          className="hidden"
-        />
+          <div className="flex items-center justify-between py-2.5">
+            <span className="text-slate-400">
+              {t('settings.presetsLenders', {
+                country: t(`country.names.${countryCode}`),
+              })}
+            </span>
+            <span className="font-mono font-semibold text-slate-100">
+              {preloadedLendersCount}
+            </span>
+          </div>
+          <div className="flex items-center justify-between py-2.5">
+            <span className="text-slate-400">
+              {t('settings.presetsVehicles')}
+            </span>
+            <span className="font-mono font-semibold text-slate-100">
+              {vehicleMakePresets.length}
+            </span>
+          </div>
+          <div className="flex items-center justify-between py-2.5">
+            <span className="text-slate-400">
+              {t('settings.presetsEngineLabel')}
+            </span>
+            <span className="text-[11px] text-slate-200">
+              {t('settings.presetsEngineValue')}
+            </span>
+          </div>
+        </div>
       </section>
 
       {/* Local Privacy Lock */}
@@ -628,19 +510,31 @@ export const SettingsView: React.FC = () => {
               <input
                 type="text"
                 required
+                list="settings-vehicle-makes"
                 value={vMake}
                 onChange={(e) => setVMake(e.target.value)}
                 className={inputClass}
               />
+              <datalist id="settings-vehicle-makes">
+                {vehicleMakePresets.map((item) => (
+                  <option key={item.make} value={item.make} />
+                ))}
+              </datalist>
             </Field>
             <Field label={`${t('onboarding.modelLabel')} *`}>
               <input
                 type="text"
                 required
+                list="settings-vehicle-models"
                 value={vModel}
                 onChange={(e) => setVModel(e.target.value)}
                 className={inputClass}
               />
+              <datalist id="settings-vehicle-models">
+                {suggestedModels.map((m) => (
+                  <option key={m} value={m} />
+                ))}
+              </datalist>
             </Field>
           </div>
           <div className="grid grid-cols-2 gap-2.5">

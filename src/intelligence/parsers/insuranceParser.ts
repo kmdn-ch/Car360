@@ -227,10 +227,15 @@ export function parseInsurancePolicy(
   let fallbackPhone: { phone: string; pageNumber: number; line: string } | null = null;
 
   for (const page of ocr.pages) {
-    const lines = page.rawText
+    // Combine native rawText lines with structured geometric (x, y) PDF table rows
+    const rawLines = page.rawText
       .split(/\r?\n/)
       .map((l) => l.trim())
       .filter(Boolean);
+    const tableLines = (page.tables ?? []).flatMap((tbl) =>
+      tbl.map((row) => row.join('  '))
+    );
+    const lines = Array.from(new Set([...rawLines, ...tableLines]));
 
     for (let i = 0; i < lines.length; i += 1) {
       const line = lines[i] ?? '';

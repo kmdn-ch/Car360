@@ -4,6 +4,10 @@ import { useTranslation } from 'react-i18next';
 import { useGarage } from '../../app/GarageProvider';
 import { ensureMountedTireBaseline } from '../../domain/engines';
 import {
+  getModelsForMake,
+  getVehicleMakePresets,
+} from '../../domain/presets/vehicles';
+import {
   VehicleSchema,
   VIN_REGEX,
   type FuelType,
@@ -341,21 +345,33 @@ export const VehicleEditModal: React.FC<VehicleEditModalProps> = ({
             <input
               type="text"
               required
+              list="edit-vehicle-makes"
               maxLength={80}
               value={make}
               onChange={(e) => setMake(e.target.value)}
               className={inputClass}
             />
+            <datalist id="edit-vehicle-makes">
+              {getVehicleMakePresets().map((item) => (
+                <option key={item.make} value={item.make} />
+              ))}
+            </datalist>
           </Field>
           <Field label={`${t('onboarding.modelLabel')} *`}>
             <input
               type="text"
               required
+              list="edit-vehicle-models"
               maxLength={120}
               value={model}
               onChange={(e) => setModel(e.target.value)}
               className={inputClass}
             />
+            <datalist id="edit-vehicle-models">
+              {getModelsForMake(make).map((m) => (
+                <option key={m} value={m} />
+              ))}
+            </datalist>
           </Field>
         </div>
 

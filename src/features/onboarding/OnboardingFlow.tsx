@@ -14,6 +14,11 @@ import {
   getCountryProfile,
 } from '../../domain/presets/countries';
 import { getInsurerPresetsForCountry } from '../../domain/presets/insurers';
+import { getLenderPresetsForCountry } from '../../domain/presets/lenders';
+import {
+  getModelsForMake,
+  getVehicleMakePresets,
+} from '../../domain/presets/vehicles';
 import type {
   CountryCode,
   FuelType,
@@ -80,6 +85,9 @@ export const OnboardingFlow: React.FC = () => {
 
   const country = getCountryProfile(countryCode);
   const preloadedInsurersCount = getInsurerPresetsForCountry(countryCode).length;
+  const preloadedLendersCount = getLenderPresetsForCountry(countryCode).length;
+  const vehicleMakePresets = getVehicleMakePresets();
+  const suggestedModels = getModelsForMake(make);
 
   const handleRegistrationFile = async (
     e: React.ChangeEvent<HTMLInputElement>
@@ -262,11 +270,12 @@ export const OnboardingFlow: React.FC = () => {
               <Field
                 label={t('onboarding.countryTitle')}
                 hint={
-                  preloadedInsurersCount > 0
+                  preloadedInsurersCount > 0 || preloadedLendersCount > 0
                     ? t('onboarding.countryHelpWithInsurers', {
                         police: country.policePhone,
                         currency: country.defaultCurrency,
-                        count: preloadedInsurersCount,
+                        insurers: preloadedInsurersCount,
+                        lenders: preloadedLendersCount,
                       })
                     : t('onboarding.countryHelp', {
                         police: country.policePhone,
@@ -354,19 +363,31 @@ export const OnboardingFlow: React.FC = () => {
                     <input
                       type="text"
                       required
+                      list="onboarding-vehicle-makes"
                       value={make}
                       onChange={(e) => setMake(e.target.value)}
                       className={inputClass}
                     />
+                    <datalist id="onboarding-vehicle-makes">
+                      {vehicleMakePresets.map((item) => (
+                        <option key={item.make} value={item.make} />
+                      ))}
+                    </datalist>
                   </Field>
                   <Field label={`${t('onboarding.modelLabel')} *`}>
                     <input
                       type="text"
                       required
+                      list="onboarding-vehicle-models"
                       value={model}
                       onChange={(e) => setModel(e.target.value)}
                       className={inputClass}
                     />
+                    <datalist id="onboarding-vehicle-models">
+                      {suggestedModels.map((m) => (
+                        <option key={m} value={m} />
+                      ))}
+                    </datalist>
                   </Field>
                 </div>
 

@@ -15,7 +15,6 @@ import {
   type Vehicle,
 } from '../domain/schemas';
 import {
-  LocalModelManager,
   applyValidatedExtractionToGarage,
   type AnyExtractionEnvelope,
 } from '../intelligence';
@@ -56,7 +55,6 @@ export interface GarageContextValue {
   errorMessage: string | null;
   isLocked: boolean;
   appLock: AppLockManager;
-  modelManager: LocalModelManager;
   unlockWithPin: (pin: string) => Promise<boolean>;
   unlockWithBiometrics: () => Promise<boolean>;
   enableAppLock: (pin: string) => Promise<void>;
@@ -97,7 +95,6 @@ export const GarageProvider: React.FC<{ children: React.ReactNode }> = ({
   const storage = useMemo(() => new EncryptedIndexedDbStorage(), []);
   const vault = useMemo(() => new EncryptedDocumentVault(), []);
   const appLock = useMemo(() => new AppLockManager(), []);
-  const modelManager = useMemo(() => new LocalModelManager(), []);
 
   const [state, setState] = useState<GarageState>(() =>
     createEmptyGarageState()
@@ -223,7 +220,17 @@ export const GarageProvider: React.FC<{ children: React.ReactNode }> = ({
     await Promise.all([
       storage.purgeAllData(),
       appLock.clearLock(),
-      modelManager.clearAllModels(),
+      // Also release any legacy local LLM IndexedDB database from earlier versions
+      new Promise<void>((resolve) => {
+        if (typeof indexedDB === 'undefined') {
+          resolve();
+          return;
+        }
+        const req = indexedDB.deleteDatabase('car360_local_models_db');
+        req.onsuccess = () => resolve();
+        req.onerror = () => resolve();
+        req.onblocked = () => resolve();
+      }),
     ]);
     const fresh = createEmptyGarageState();
     stateRef.current = fresh;
@@ -231,7 +238,7 @@ export const GarageProvider: React.FC<{ children: React.ReactNode }> = ({
     setIsLocked(false);
     setPendingReview(null);
     setActiveTabState('dashboard');
-  }, [storage, appLock, modelManager]);
+  }, [storage, appLock]);
 
   const activeVehicle = useMemo(() => {
     if (state.vehicles.length === 0) return null;
@@ -400,7 +407,6 @@ export const GarageProvider: React.FC<{ children: React.ReactNode }> = ({
       errorMessage,
       isLocked,
       appLock,
-      modelManager,
       unlockWithPin,
       unlockWithBiometrics,
       enableAppLock,
@@ -431,7 +437,6 @@ export const GarageProvider: React.FC<{ children: React.ReactNode }> = ({
       errorMessage,
       isLocked,
       appLock,
-      modelManager,
       unlockWithPin,
       unlockWithBiometrics,
       enableAppLock,

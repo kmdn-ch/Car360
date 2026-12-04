@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useGarage } from '../../app/GarageProvider';
+import { getLenderPresetsForCountry } from '../../domain/presets/lenders';
 import {
   buildAmortizationSchedule,
   evaluateFinancingExit,
@@ -42,6 +43,8 @@ export const FinancingView: React.FC = () => {
 
   const [finType, setFinType] = useState<FinancingType>('leasing');
   const [lenderName, setLenderName] = useState('');
+  const [lenderPhone, setLenderPhone] = useState('');
+  const [selectedLenderId, setSelectedLenderId] = useState('');
   const [contractNumber, setContractNumber] = useState('');
   const [startDate, setStartDate] = useState(todayIsoDate());
   const [durationMonths, setDurationMonths] = useState('48');
@@ -56,6 +59,10 @@ export const FinancingView: React.FC = () => {
 
   const countryCode = state.settings.countryCode;
   const currency = state.settings.currency;
+  const countryLenders = useMemo(
+    () => getLenderPresetsForCountry(countryCode),
+    [countryCode]
+  );
 
   const contract = useMemo(
     () =>
@@ -96,6 +103,7 @@ export const FinancingView: React.FC = () => {
       vehicleId: activeVehicle.id,
       type: finType,
       lenderName: lenderName.trim() || undefined,
+      lenderPhone: lenderPhone.trim() || undefined,
       contractNumber: contractNumber.trim() || undefined,
       currency,
       startDate,
@@ -370,6 +378,35 @@ export const FinancingView: React.FC = () => {
         onClose={() => setModalOpen(false)}
       >
         <form onSubmit={handleSaveContract} className="space-y-3">
+          {countryLenders.length > 0 && (
+            <Field
+              label={t('financing.lenderPresetLabel', {
+                country: t(`country.names.${countryCode}`),
+              })}
+            >
+              <select
+                value={selectedLenderId}
+                onChange={(e) => {
+                  const nextId = e.target.value;
+                  setSelectedLenderId(nextId);
+                  const preset = countryLenders.find((p) => p.id === nextId);
+                  if (preset) {
+                    setLenderName(preset.name);
+                    setLenderPhone(preset.phone);
+                    setFinType(preset.defaultType);
+                  }
+                }}
+                className={selectClass}
+              >
+                <option value="">{t('financing.lenderPresetPlaceholder')}</option>
+                {countryLenders.map((preset) => (
+                  <option key={preset.id} value={preset.id}>
+                    {preset.name} ({preset.phone})
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
           <div className="grid grid-cols-2 gap-2.5">
             <Field label={t('insurance.form.role')}>
               <select
@@ -388,7 +425,10 @@ export const FinancingView: React.FC = () => {
               <input
                 type="text"
                 value={lenderName}
-                onChange={(e) => setLenderName(e.target.value)}
+                onChange={(e) => {
+                  setLenderName(e.target.value);
+                  setSelectedLenderId('');
+                }}
                 className={inputClass}
               />
             </Field>
